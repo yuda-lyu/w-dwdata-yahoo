@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>saveData.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#rdInt">rdInt</a></li><li><a href="global.html#rdStrict">rdStrict</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#snapOpt">snapOpt</a></li><li><a href="global.html#snapReader">snapReader</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">saveData.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
+import isday from 'wsemi/src/isday.mjs'
+import timers from './timers.mjs'
+import { rdStrict } from './opts.mjs'
+import { readFdData } from './checkPaths.mjs'
+import { DOWNLOAD_KEYS, downloadDataDetail } from './downloadData.mjs'
+
+
+//預設之起日(來源可回應之最早日), 預設即下載全部歷史
+let DAY_START = '1900-01-01'
+
+
+//SAVE_KEYS, 存檔所讀之opt之鍵(快照之範圍)
+let SAVE_KEYS = [...DOWNLOAD_KEYS, 'dayStart', 'fdData']
+
+
+/**
+ * 讀取快照之存檔之嚴格鍵(內部使用)：dayStart(決定資料口徑)、fdData(決定寫入目標)給了而無效或讀取拋錯即拋(不帶輸入值)。
+ *
+ * @function readSaveStrict
+ * @param {Object} snap - opt之快照
+ * @returns {Object} 回傳物件 { dayStart, fdData }
+ */
+let readSaveStrict = (snap) => {
+    let dayStart = rdStrict(snap, 'dayStart', DAY_START, isday, 'a date string YYYY-MM-DD')
+    let fdData = readFdData(snap)
+    return { dayStart, fdData }
+}
+
+
+//toText, 檔案內容: 各列各佔一行, 便於以文字比對與檢視
+let toText = (head, rows, dividends, splits) => {
+    let ls = (arr) => {
+        return arr.length === 0 ? '[]' : `[\n${arr.map((v) => `    ${JSON.stringify(v)}`).join(',\n')}\n  ]`
+    }
+    let hs = Object.entries(head).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`)
+    return `{\n${hs.join(',\n')},\n  "rows": ${ls(rows)},\n  "dividends": ${ls(dividends)},\n  "splits": ${ls(splits)}\n}\n`
+}
+
+
+/**
+ * 下載並整檔覆寫存檔(內部使用，供saveData與syncData之各輪)。設定已於入口檢測並存為快照(含絕對路徑fp)。
+ *
+ * @async
+ * @function saveWithSettings
+ * @param {Object} s - 設定 { name, code, dayStart, fp, endpoint, useEvents, useOpenBar, userAgent, useShowLog, fo, onTrace }
+ * @returns {Promise} resolve回傳物件，同saveData
+ */
+let saveWithSettings = async (s) => {
+    let name = s.name
+    let code = s.code
+    let dayStart = s.dayStart
+    let fp = s.fp
+
+    //result, 結果
+    let res = {
+        status: 'failed',
+        kind: '',
+        httpStatus: null,
+        attempts: 0,
+        halted: false,
+        code,
+        fp,
+        n: 0,
+        first: null,
+        last: null,
+        nDividends: 0,
+        nSplits: 0,
+    }
+
+    //timeEnd, UTC之明日(涵蓋當地時區領先UTC之今日; 其後無資料, 多要無妨)
+    let tReq = timers.now()
+    let timeEnd = new Date(tReq + 86400 * 1000).toISOString().slice(0, 10)
+    if (dayStart > timeEnd) {
+        timeEnd = dayStart
+    }
+
+    //download
+    if (s.useShowLog) {
+        console.log(`get ${name} ${code} [${dayStart}] -> [${timeEnd}] downloading...`)
+    }
+    let d = await downloadDataDetail({ ...s, timeStart: dayStart, timeEnd })
+    res.kind = d.kind
+    res.httpStatus = d.httpStatus
+    res.attempts = d.attempts
+    res.halted = d.halted
+
+    //failed, 不寫檔
+    if (d.result === undefined) {
+        return res
+    }
+
+    //nodata, 不寫檔(不以空內容覆蓋既有檔)
+    if (d.rows.length === 0) {
+        res.status = 'nodata'
+        if (s.useShowLog) {
+            console.log(`get ${name} ${code} [${dayStart}] -> [${timeEnd}] no data`)
+        }
+        return res
+    }
+
+    //save, 整檔原子覆寫
+    let head = {
+        v: 1,
+        code,
+        currency: d.meta.currency,
+        exchangeTimezoneName: d.meta.exchangeTimezoneName,
+        gmtoffset: d.meta.gmtoffset,
+        dayStart,
+        dayEnd: timeEnd,
+        fetchedAt: new Date(tReq).toISOString(),
+    }
+    let w = fsWriteTextAtomic(fp, toText(head, d.rows, d.dividends, d.splits))
+    if (w.error) {
+        res.kind = 'saveError'
+        console.log('can not save file', fp)
+        return res
+    }
+    res.status = 'saved'
+    res.n = d.rows.length
+    res.first = d.rows[0].time.slice(0, 10)
+    res.last = d.rows[d.rows.length - 1].time.slice(0, 10)
+    res.nDividends = d.dividends.length
+    res.nSplits = d.splits.length
+    if (s.useShowLog) {
+        console.log(`get ${name} ${code} [${dayStart}] -> [${timeEnd}] finish, rows[${res.n}] ${res.first} ~ ${res.last}`)
+    }
+
+    return res
+}
+
+
+export { DAY_START, SAVE_KEYS, readSaveStrict, toText, saveWithSettings }
+export default saveWithSettings
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Nov 30 2026 16:16:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>
