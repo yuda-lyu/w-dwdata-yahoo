@@ -1,0 +1,30 @@
+{
+  "name": "w-dwdata-yahoo",
+  "version": "1.0.0",
+  "main": "dist/w-dwdata-yahoo.umd.js",
+  "dependencies": {
+    "wsemi": "^1.9.90"
+  },
+  "devDependencies": {
+    "w-package-tools": "^1.1.33"
+  },
+  "scripts": {
+    "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
+    "deploy": "gh-pages -d docs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuda-lyu/w-dwdata-yahoo.git"
+  },
+  "keywords": [
+    "package",
+    "tool",
+    "download",
+    "data",
+    "stock",
+    "yahoo",
+    "nodejs"
+  ],
+  "author": "yuda-lyu(semisphere)",
+  "license": "MIT"
+}

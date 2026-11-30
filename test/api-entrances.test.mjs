@@ -1,0 +1,277 @@
+import assert from 'assert'
+import fs from 'fs'
+import path from 'path'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import timers from '../src/timers.mjs'
+import { resetGate } from '../src/requestChart.mjs'
+import WDwdataYahoo from '../src/WDwdataYahoo.mjs'
+import createDwdata from '../src/createDwdata.mjs'
+import fx from './tools/fixture.mjs'
+import createFakeServer from './tools/fakeServer.mjs'
+import { makeResult, body } from './tools/chartData.mjs'
+
+
+//規格: sgud/rule/rulebook.md 之 W15(四入口一致: opt本身之判定、快照、各鍵讀一次)、W21(市場描述之接線)、原則4(所有入口一致)
+//四入口各一接線案, 皆經真實之核心與本機假伺服器(接縫不用替身)
+
+let fdRoot = path.resolve('./test/_tmp/api-entrances')
+let server = null
+let sleepReal = timers.sleep
+let logReal = console.log
+
+let ok200 = () => ({ status: 200, body: body(makeResult(3)) })
+
+//getOptReaderReset, 重設wsemi之警告去重表(同一tag與鍵每行程只警告一次)
+let getOptReaderReset = () => {
+    getOptReader.resetWarned()
+}
+
+let rejected = async (p) => {
+    try {
+        await p
+    }
+    catch (err) {
+        return err
+    }
+    assert.fail('Missing expected rejection')
+}
+
+//waitDone, 等syncData之第1輪結束(以事件同步)
+let waitDone = (opt) => {
+    let resolve = null
+    let p = new Promise((_resolve) => {
+        resolve = _resolve
+    })
+    opt.onTrace = (e) => {
+        if (e.type === 'syncDone') {
+            resolve(e)
+        }
+    }
+    return p
+}
+
+
+describe('api-entrances', function() {
+
+    before(async function() {
+        server = await createFakeServer()
+        fs.rmSync(fdRoot, { recursive: true, force: true })
+    })
+
+    beforeEach(function() {
+        server.reset()
+        timers.sleep = async () => {}
+        console.log = logReal
+        resetGate()
+    })
+
+    afterEach(function() {
+        console.log = logReal
+    })
+
+    after(async function() {
+        timers.sleep = sleepReal
+        console.log = logReal
+        resetGate()
+        await server.close()
+        fs.rmSync(fdRoot, { recursive: true, force: true })
+    })
+
+    it('E1 WDwdataYahoo(): 回傳四入口; getCode與下載之網址用通用規則之代號(轉大寫, 不補後綴)', async function() {
+        let d = WDwdataYahoo()
+        assert.deepStrictEqual(Object.keys(d), ['downloadData', 'saveData', 'syncData', 'getCode'])
+        assert.strictEqual(d.getCode('brk-b'), 'BRK-B')
+        server.push(ok200())
+        let rows = await d.downloadData('^gspc', '2020-01-02', '2020-01-04', { endpoint: server.url, timeInterval: 0 })
+        assert.strictEqual(rows.length, 3)
+        assert.ok(server.reqs()[0].url.startsWith('/v8/finance/chart/%5EGSPC?period1='), server.reqs()[0].url)
+    })
+
+    it('E2 四入口之接線(測試市場, 會補後綴與讀專屬鍵): 網址之代號段、檔名、回傳之code皆為正規化後之代號', async function() {
+        let d = createDwdata(fx.market)
+        let base = { endpoint: server.url, timeInterval: 0, fdData: fdRoot, board: 'TB' }
+        //getCode
+        assert.strictEqual(d.getCode('1234', { board: 'TB' }), '1234.TB')
+        //downloadData
+        server.push(ok200())
+        let rows = await d.downloadData('1234', '2020-01-02', '2020-01-04', base)
+        assert.strictEqual(rows.length, 3)
+        assert.ok(server.reqs()[0].url.startsWith('/v8/finance/chart/1234.TB?'), server.reqs()[0].url)
+        //saveData
+        server.push(ok200())
+        let res = await d.saveData('e2', '1234', base)
+        assert.deepStrictEqual([res.status, res.code, res.fp], ['saved', '1234.TB', path.join(fdRoot, 'e2', '1234.TB.json')])
+        assert.ok(server.reqs()[1].url.startsWith('/v8/finance/chart/1234.TB?'))
+        //syncData
+        server.push(ok200())
+        let opt = { ...base }
+        let done = waitDone(opt)
+        let p = d.syncData('e2s', '1234', opt)
+        p.run()
+        let e = await done
+        p.stop()
+        assert.strictEqual(e.status, 'saved')
+        assert.ok(fs.existsSync(path.join(fdRoot, 'e2s', '1234.TB.json')))
+        assert.ok(server.reqs()[2].url.startsWith('/v8/finance/chart/1234.TB?'))
+        assert.strictEqual(server.reqs().length, 3)
+    })
+
+    it('E3 opt本身不可讀或非一般物件: 四入口皆於最前以同一訊息拒絕(Promise者reject, 同步者throw), 不連網、不建夾', async function() {
+        //主控裁示乙、原則4
+        let d = createDwdata(fx.market)
+        let MSG = 'invalid opt: must be a readable object'
+        let p = Proxy.revocable({}, {})
+        p.revoke()
+        for (let opt of [5, 'x', true, [], () => {}, p.proxy, new Date()]) {
+            assert.throws(() => d.getCode('1234', opt), (err) => err.message === MSG)
+            assert.throws(() => d.syncData('e3', '1234', opt), (err) => err.message === MSG)
+            //Promise之入口不同步拋
+            let pr = d.downloadData('1234', '2020-01-02', '2020-01-03', opt)
+            assert.ok(pr instanceof Promise)
+            assert.strictEqual((await rejected(pr)).message, MSG)
+            let ps = d.saveData('e3', '1234', opt)
+            assert.ok(ps instanceof Promise)
+            assert.strictEqual((await rejected(ps)).message, MSG)
+            //opt之判定先於一般參數
+            assert.strictEqual((await rejected(d.downloadData('BAD', 'x', 'y', opt))).message, MSG)
+            assert.throws(() => d.syncData('', 'BAD', opt), (err) => err.message === MSG)
+        }
+        //undefined與null視為未給
+        for (let opt of [undefined, null]) {
+            assert.strictEqual(d.getCode('1234', opt), '1234.TA')
+        }
+        assert.strictEqual(server.reqs().length, 0)
+        assert.strictEqual(fs.existsSync(path.join(fdRoot, 'e3')), false)
+    })
+
+    it('E4 每入口每鍵只讀一次(快照): 以計數之存取器驗各入口; 讀取拋錯之嚴格鍵先於連網即拒', async function() {
+        //V11、K4: 原型之saveData讀useShowLog三次、market兩次; syncData每輪重讀
+        let d = createDwdata(fx.market)
+        let mk = (extra = {}) => {
+            let counts = {}
+            let opt = {}
+            let vals = { endpoint: server.url, timeInterval: 0, fdData: fdRoot, board: 'TA', useShowLog: false, retryTimes: 0, dayStart: '1900-01-01', userAgent: 'agent-e4', debug: false, funLog: null, ...extra }
+            for (let [k, v] of Object.entries(vals)) {
+                counts[k] = 0
+                Object.defineProperty(opt, k, {
+                    enumerable: true,
+                    get: () => {
+                        counts[k]++
+                        return v
+                    },
+                })
+            }
+            return { opt, counts }
+        }
+        let allOne = (counts, keys) => keys.every((k) => counts[k] === 1)
+        //downloadData
+        let a = mk({ onTrace: null })
+        server.push(ok200())
+        await d.downloadData('1234', '2020-01-02', '2020-01-04', a.opt)
+        assert.ok(allOne(a.counts, ['endpoint', 'timeInterval', 'board', 'useShowLog', 'retryTimes', 'userAgent', 'debug', 'funLog', 'onTrace']), JSON.stringify(a.counts))
+        assert.strictEqual(server.reqs()[0].headers['user-agent'], 'agent-e4')
+        assert.deepStrictEqual([a.counts.fdData, a.counts.dayStart], [0, 0]) //下載不讀存檔之鍵
+        //saveData
+        let b = mk({ onTrace: null })
+        server.push(ok200())
+        await d.saveData('e4', '1234', b.opt)
+        assert.ok(allOne(b.counts, Object.keys(b.counts)), JSON.stringify(b.counts))
+        //syncData: 建立時讀一次, 其後各輪不再讀
+        let c = mk({ timeSyncInterval: 10 })
+        server.push(ok200(), ok200())
+        let wait2 = new Promise((resolve) => {
+            Object.defineProperty(c.opt, 'onTrace', {
+                value: (e) => {
+                    if (e.type === 'syncDone' && e.n === 2) {
+                        resolve()
+                    }
+                },
+            })
+        })
+        let task = d.syncData('e4s', '1234', c.opt)
+        let snapshot = { ...c.counts }
+        assert.ok(allOne(snapshot, Object.keys(snapshot)), JSON.stringify(snapshot))
+        task.run()
+        await wait2
+        task.stop()
+        assert.deepStrictEqual(c.counts, snapshot)
+        //getCode
+        let e = mk()
+        d.getCode('1234', e.opt)
+        assert.strictEqual(e.counts.board, 1)
+        assert.strictEqual(e.counts.endpoint, 0)
+        //讀取拋錯之嚴格鍵: 四入口皆拒, 不連網
+        server.reset()
+        for (let k of ['endpoint', 'useEvents', 'useOpenBar', 'board']) {
+            let g = { timeInterval: 0, fdData: fdRoot }
+            Object.defineProperty(g, k, {
+                get: () => {
+                    throw new Error('boom')
+                },
+            })
+            let msg = (await rejected(d.downloadData('1234', '2020-01-02', '2020-01-03', g))).message
+            assert.ok(msg.startsWith(`invalid opt.${k}: must be `), msg)
+            assert.strictEqual((await rejected(d.saveData('e4x', '1234', g))).message, msg)
+            assert.throws(() => d.syncData('e4x', '1234', g), (err) => err.message === msg)
+        }
+        assert.strictEqual(server.reqs().length, 0)
+        assert.strictEqual(fs.existsSync(path.join(fdRoot, 'e4x')), false)
+    })
+
+    it('E5 不改寫呼叫端之opt(V9); 兩個以不同市場描述建立之工廠互不影響', async function() {
+        let d1 = createDwdata(fx.market)
+        let d2 = WDwdataYahoo()
+        let opt = { endpoint: server.url, timeInterval: 0, board: 'TB' }
+        let before = JSON.stringify(opt)
+        server.push(ok200(), ok200())
+        await d1.downloadData('1234', '2020-01-02', '2020-01-03', opt)
+        assert.strictEqual(JSON.stringify(opt), before)
+        assert.ok(Object.isExtensible(opt))
+        //通用規則不讀board(非其optKeys), 1234原樣送出
+        await d2.downloadData('1234', '2020-01-02', '2020-01-03', opt)
+        assert.ok(server.reqs()[0].url.startsWith('/v8/finance/chart/1234.TB?'))
+        assert.ok(server.reqs()[1].url.startsWith('/v8/finance/chart/1234?'))
+    })
+
+    it('E7 檢測之次序: 嚴格鍵依endpoint、useEvents、useOpenBar、dayStart、fdData; 執行參數之debug警告晚於嚴格鍵之拒絕(拒絕時funLog未被呼叫); 四入口一致', async function() {
+        //W9、原則4(獨立複審F1、F2)
+        getOptReaderReset()
+        let d = createDwdata(fx.market)
+        let pairs = [
+            [{ endpoint: 'x', useEvents: 'x' }, 'endpoint'],
+            [{ useEvents: 'x', useOpenBar: 'x' }, 'useEvents'],
+            [{ useOpenBar: 'x', dayStart: 'x' }, 'useOpenBar'],
+            [{ dayStart: 'x', fdData: '' }, 'dayStart'],
+        ]
+        for (let [x, k] of pairs) {
+            let opt = { timeInterval: 0, fdData: fdRoot, ...x }
+            let ms = (await rejected(d.saveData('e7', '1234', opt))).message
+            assert.ok(ms.startsWith(`invalid opt.${k}: must be `), ms)
+            assert.throws(() => d.syncData('e7', '1234', opt), (err) => err.message === ms)
+            if (k !== 'dayStart') {
+                assert.strictEqual((await rejected(d.downloadData('1234', '2020-01-02', '2020-01-03', opt))).message, ms)
+            }
+        }
+        //debug: 無效之執行參數(retryTimes)與無效之嚴格鍵(endpoint)並存 ⇒ 拒絕, 且funLog一次都沒被呼叫
+        let logs = []
+        let opt = { debug: true, funLog: (m) => logs.push(m), retryTimes: 'bad', endpoint: 'x', fdData: fdRoot }
+        await rejected(d.downloadData('1234', '2020-01-02', '2020-01-03', opt))
+        await rejected(d.saveData('e7', '1234', opt))
+        assert.throws(() => d.syncData('e7', '1234', opt))
+        assert.deepStrictEqual(logs, [])
+        //嚴格鍵有效時: 警告經funLog(固定詞彙, 前綴為市場描述之pkg)
+        server.push(ok200())
+        await d.downloadData('1234', '2020-01-02', '2020-01-03', { ...opt, endpoint: server.url, timeInterval: 0 })
+        assert.deepStrictEqual(logs, ['[w-dwdata-yahoo-test downloadData] invalid opt.retryTimes: must be a non-negative integer, using default 3'])
+        assert.strictEqual(fs.existsSync(path.join(fdRoot, 'e7')), false)
+        getOptReaderReset()
+    })
+
+    it('E6 工廠之市場描述無效即同步拋錯(未建立任何入口)', function() {
+        assert.throws(() => createDwdata(5), (err) => err.message === 'invalid market: must be a readable object')
+        assert.throws(() => createDwdata({ pkg: 'A', normalizeSymbol: () => 'X' }), (err) => err.message === 'invalid market.pkg: must be a lowercase package name of at most 49 characters')
+        assert.throws(() => createDwdata({ pkg: 'a', optKeys: [1], normalizeSymbol: () => 'X' }), (err) => err.message === 'invalid market.optKeys: must be an array of non-empty strings')
+        assert.throws(() => createDwdata({ pkg: 'a' }), (err) => err.message === 'invalid market.normalizeSymbol: must be a function')
+    })
+
+})

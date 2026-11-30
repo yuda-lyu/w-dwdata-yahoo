@@ -1,0 +1,177 @@
+# 規則帳本
+
+本檔為套件設計與開發階段之規則帳本(藍圖),為要求程式碼須長成什麼樣,或由規格產出之測試(項目/說明/流程)有哪些,包含軸、單一擁有者、已知限制、破壞性變更紀錄,以及對應是哪些測試檔案或指令等,由agent自行編列、擴充與維護.當前已做到哪些記於`sgud/state/state.md`.過長時依類型拆為`rulebook_<類型>.md`,本檔只留索引.
+
+本套件為Yahoo圖表端點之日線下載、清理、還原與落檔共用核心;市場專屬之代號規則(原W6)屬各市場套件之帳本,不在本檔.需求出處:使用端 Gitea #256、#257(核心之設計見第766項).
+
+測試之執行:`npm test`;單檔:`npx mocha --no-parallel test/<檔> --timeout 180000`(須以套件根為工作目錄).連網之手動核對:`node test/tools/liveChart.mjs`(不在`npm test`內).
+
+## 軸
+
+- **代號**:通用規則(字母、數字、`&`、1~4段、`.`/`-`/`=`、`^`、長度1~24、大小寫、非ASCII、非字串);市場描述之normalizeSymbol(拋Error、拋非Error、回傳非字串/包裝物件/未大寫/不合通用規則、讀市場專屬之鍵).
+- **opt本身**:`undefined`/`null`、一般物件(含無原型、可讀之Proxy)、陣列/函數/類別實例/原始值、已撤銷之Proxy、取原型即拋錯之Proxy.
+- **opt之各鍵**:未給、`null`、有效、給了而無效、讀取拋錯(存取器、Proxy陷阱)、繼承鍵;種類:必須參數、嚴格鍵(下載來源、資料口徑、寫入目標)、執行參數.
+- **期間**:`timeStart`、`timeEnd`(交易所當地之日期,含兩端)、同一日、起日早於1900年、迄日過遠、迄日在未來.
+- **來源之回應**:狀態(2xx/3xx/400/403/404/429/4xx/5xx)×本體(合格JSON/無timestamp/只有事件/HTML/JSON非物件/空/204/gzip/壞gzip/BOM)×標頭(Retry-After之有無、整數、日期、多值、不合)×連線(拒絕、切斷、逾時、標頭已到而本體失敗)×轉址(同源、他源、300、無Location、超過20次).
+- **來源列之品質**:欄位缺、非正、非number、最高小於最低、開收超出高低、同日重複、時刻非遞增、當地日期與UTC日期不同(正負偏移)、無還原收盤陣列、還原值溢位或下溢、尚未收盤之當日列.
+- **輸出**:`downloadData`(陣列/`{ rows, dividends, splits }`/`undefined`)、`saveData`之檔案與回傳、`syncData`之回合.
+- **模組之份數**:同一行程內本套件之一份或多份模組(市場套件之dist各自內嵌本核心).
+
+## 規則
+
+### W1 日期為交易所當地之交易日
+
+- 各列之`time`為`YYYY-MM-DDT00:00:00`,日期 = `timestamp`(epoch秒)加`meta.gmtoffset`(秒)後取日期(UTC算式);`gmtoffset`須為有限之number(`Number.isFinite`,不轉換型別;不用`Number()`,其遇物件會執行`valueOf`/`toString`而可能拋錯)且在±64800秒(±18小時,ISO 8601之偏移上限)內,否則以0計.`gmtoffset`為請求當下之偏移,不依各日期之夏令時間逐日換算(假設;已以獨立資料逐日對拍台股與美股權益類,外匯、期貨等未驗證,README記明).
+- 請求之期間為`[起日前1天, 迄日後2天]`之UTC午夜(`period1`不早於-2208988800、`period2`不晚於9999999999),回應後依當地日期篩選.
+- 單一擁有者:`src/parseChart.mjs`之`toLocalDay`、`parseChart`之meta;`src/downloadData.mjs`之`downloadDataDetail`之period.
+- 測試:`unit-parseChart` P7(正負偏移各跑)、P8、P10、P16、P19;`api-downloadData` D1、D10.
+
+### W2 清理規則
+
+- 剔除(計入`stats.invalid`):開、高、低、收、還原收盤任一不是正之有限number;最高小於最低;`timestamp`非有限數字;還原之開高低(`OpenAdj`、`HighAdj`、`LowAdj`)非正之有限數字(溢位或下溢;於比較同日之前剔除,不取代同日之有效列).
+- 還原收盤陣列不存在時取收盤;同一當地日期依時刻留最後一筆(先剔除無效者);最高取`max(最高, 開, 收)`、最低取`min(最低, 開, 收)`;成交量非有限或為負者以0計;不剔除零量列.
+- 單一擁有者:`src/parseChart.mjs`之`parseChart`.
+- 測試:`unit-parseChart` P2~P6、P9、P11、P14、P17;`api-downloadData` D4.
+
+### W3 還原
+
+- `f = AdjClose / Close`;`OpenAdj = Open * f`、`HighAdj = High * f`、`LowAdj = Low * f`(High與Low為清理後之值);`CloseAdj = AdjClose`.欄位次序:`time, Open, High, Low, Close, Volumn, AdjClose, OpenAdj, HighAdj, LowAdj, CloseAdj`.不四捨五入.
+- 測試:`unit-parseChart` P1、P5、P11、P17;`test/tools/liveChart.mjs` L1(手動).
+
+### W4 除權息與分割事件
+
+- `events.dividends`與`events.splits`取在`[timeStart, timeEnd]`內者(日期優先取事件之`date`,缺則取鍵),依日期排序;`amount`、`numerator`、`denominator`須為正之有限數字;`splitRatio`由分子與分母組成.只在`opt.useEvents === true`時由`downloadData`回傳;`saveData`之檔恆含事件.
+- 測試:`unit-parseChart` P12、P18;`api-downloadData` D3.
+
+### W5 尚未收盤之當日列
+
+- 預設剔除(`opt.useOpenBar === true`才保留):`meta.currentTradingPeriod.regular`有正之`start`與`end`,且現在早於`end`,則時刻不早於`start`之列剔除(計入`stats.openBar`).`useOpenBar`為嚴格鍵.
+- 測試:`unit-parseChart` P13;`api-downloadData` D9.
+
+### W7 請求:重試、逾時、Retry-After與停止
+
+- 一次下載最多1 + `retryTimes`(預設3)次請求;第i次重試前等`timeRetry * 3^(i-1)`毫秒(預設1、3、9秒),每次不超過`timeRetryMax`(預設60000);429附`Retry-After`且不超過上限時依之.等待一律經`src/timers.mjs`之`sleep`.
+- 重試:連線錯誤、逾時、HTTP 5xx、429、403、HTTP 2xx而回應不合格式、轉址至他源;不重試:404、400、其餘4xx、3xx(300、無Location之301).
+- `halted: true`:429之`Retry-After`超過`timeRetryMax`、429或403用盡重試.
+- 單一請求自送出至收完回應(含本體)超過`timeRequest`(預設30000,範圍1~300000)即中止.
+- 測試:`api-requestChart` K1~K9、K13、K14、K16;`api-downloadData` D5、D7.
+
+### W8 回應之分類(`classifyResult`)
+
+- 跨來源(最終網址與請求網址不同源):`invalidResponse`(不論狀態,重試);`ok`:2xx且`chart.result[0]`與其`meta`皆為物件;`notFound`:404或2xx而`chart.error.code`為`Not Found`;`noData`:400而說明以`Data doesn't exist`起首;`badRequest`:其餘400;`rateLimited`:429;`blocked`:403;`httpError`:其餘(5xx重試);`invalidResponse`:2xx而不合上列;錯誤:`timeout`(套件之中止,或碼屬`TIMEOUT_CODES`:`ETIMEDOUT`、`UND_ERR_CONNECT_TIMEOUT`、`UND_ERR_HEADERS_TIMEOUT`、`UND_ERR_BODY_TIMEOUT`)、`network`(其餘).
+- 標頭已到而本體失敗:429與403依狀態分類(保住Retry-After與halted),其餘依本體之錯誤.
+- 錯誤碼:`err.cause.code`優先,其次`err.code`;axios專有之`ECONNABORTED`不在逾時碼內(原則14不做舊版相容).
+- 測試:`api-requestChart` K6、K7、K10、K16、K17.
+
+### W9 選項之檢測
+
+- 三類:必須參數(`symbol`、`timeStart`、`timeEnd`、`name`)無效即拒;嚴格鍵(`endpoint`、`useEvents`、`useOpenBar`、`dayStart`、`fdData`與市場專屬之嚴格鍵)給了而無效或讀取拋錯即拒;執行參數(`retryTimes`、`timeRetry`、`timeRetryMax`、`timeRequest`、`timeInterval`、`timeSyncInterval`、`userAgent`、`useShowLog`)無效改用預設(`opt.debug === true`時另警告,經wsemi之`getOptReader`).
+- 訊息依dspec V19:`invalid <名稱>: must be <種類>`,不帶輸入值;`timeEnd`早於`timeStart`為`invalid timeEnd: must be a date string YYYY-MM-DD not earlier than timeStart`;列舉類用`one of`.
+- 整數類以`iseint`判定、`cint`取值(K4);`-0`得0.
+- 檢測之次序:opt本身 → name(saveData、syncData)→ symbol(含市場專屬之鍵)→ timeStart、timeEnd(downloadData)→ 嚴格鍵(endpoint、useEvents、useOpenBar、dayStart、fdData)→ 執行參數;皆先於任何連網、建夾、寫檔.核心之執行參數之`opt.debug`警告(呼叫使用端之`funLog`)晚於嚴格鍵之拒絕;已知例外:市場描述之`normalizeSymbol`若以`view.rd`讀市場專屬之執行參數,其警告於symbol之檢測時即發出(早於核心之嚴格鍵),市場描述宜以`view.strict`讀其專屬鍵.
+- 單一擁有者:`src/opts.mjs`、`src/requestChart.mjs`之`readFetchOpts`、`src/downloadData.mjs`之`readDownloadStrict`與`readDownloadRun`、`src/saveData.mjs`之`readSaveStrict`、`src/checkPaths.mjs`、`src/createDwdata.mjs`之`readCode`、`readDownload`、`readSave`.
+- 測試:`unit-opts` O1~O8;`api-downloadData` D6~D8、D14;`api-saveData` S6、S7、S10;`api-syncData` Y1、Y6;`unit-checkPaths` C1~C3;`api-entrances` E7(嚴格鍵之次序與debug警告之時點).
+
+### W10 請求之節制
+
+- 同一行程內任兩次請求(含重試)之送出至少相隔`timeInterval`毫秒(預設700;0為不節制且不更新上次送出之時刻);並行呼叫以Promise串依序通過;時刻與等待經`timers`.每次之等待不超過`timeInterval`(時鐘往回撥使上次送出之時刻在未來時亦然).狀態之所在見W18.
+- 測試:`api-requestChart` K11、K12、K20、K21.
+
+### W11 `downloadData`之回傳與錯誤語意
+
+- 成功為日線陣列(或`{ rows, dividends, splits }`);無資料回`[]`(期間內無交易日、`notFound`、`noData`、全部列皆無效、迄日早於1900-01-01而不送出請求);回應只有事件而無日線者:`rows`為空、事件照取(`useEvents`時回傳之),`saveData`視為無資料(不寫檔).
+- 請求失敗回`undefined`並以`console.log`印出`can not get data for symbol[<代號>] kind[..] status[..] code[..] attempts[..]`(code見W19);`opt`本身、必須參數或嚴格鍵無效即reject.
+- 測試:`api-downloadData` D1~D6、D10、D11、D15;`unit-parseChart` P18.
+
+### W12 `saveData`:落檔、整檔原子覆寫
+
+- 一個標的一個檔:`<fdData>/<name>/<檔名>`(檔名見W20);`name`須為單一資料夾名稱(`checkName`:非空字串、不含NUL、wsemi之`isFileName`之`platform: 'win32'`、`win32Strict: true`).
+- 每次呼叫皆重新下載自`dayStart`(預設1900-01-01)至UTC之明日之全部日線,以wsemi之`fsWriteTextAtomic`整檔覆寫;不追加、不續傳(還原價回溯改變).檔頭`{ v: 1, code, currency, exchangeTimezoneName, gmtoffset, dayStart, dayEnd, fetchedAt }`.
+- 只有下載成功且有日線時才寫檔;無資料不寫檔、不覆蓋、不建夾;請求失敗不寫檔;寫檔失敗`console.log('can not save file', fp)`而不拋(`status: 'failed'`、`kind: 'saveError'`).
+- `fdData`為寫入目標之嚴格鍵(dspec K3例外〈寫入目標之路徑opt〉):給了而無效(非字串、空字串、含NUL)或讀取拋錯即拒,訊息`invalid opt.fdData: must be a non-empty string without NUL characters`;未給為`./data`.
+- 寫入之路徑於入口即`path.resolve`為絕對路徑(W15).
+- 同一檔之並行寫入由使用端避免(README).
+- 測試:`api-saveData` S1~S14;`unit-checkPaths` C1~C4.
+
+### W13 `syncData`
+
+- 建立時即檢測並取快照(同saveData;無效同步拋,未啟動計時器);`run()`先裝好計時器,再立即執行一輪(回調內`stop()`即生效;不另設停止旗標——計時器已清除即不再有下一輪,旗標為不可達之死碼,變異驗證時刪除);其後每`timeSyncInterval`(預設6小時,正整數,上限2147483647,無效改用預設)一輪;某輪未結束時到點之下一輪略過;某輪失敗或拋錯只印出(拋錯印`can not sync data for symbol[<代號>] <wsemi getDiagBriefErr之text摘要>`),下一輪再試.
+- 觀察回調:`syncRun`(含`n`)、`syncDone`(含`n`、`status`、`kind`;拋錯時`status: 'error'`),並轉傳各輪請求之事件.
+- 於`syncRun`之回調內呼叫`stop()`時,該輪仍執行完畢(其`syncDone`照送),其後不再有下一輪;於`syncDone`之回調內呼叫`stop()`亦然;重複呼叫`run()`只保留一個計時器.
+- 測試:`api-syncData` Y1~Y9.
+
+### W14 資料來源(非官方介面)
+
+- 公開之圖表介面,非官方、無服務保證,不需金鑰;只送代號與期間.網址:`<endpoint><代號>?period1=<秒>&period2=<秒>&interval=1d&events=div%2Csplits`,`endpoint`預設`https://query1.finance.yahoo.com/v8/finance/chart/`.
+- 測試:`api-requestChart` K1;`api-downloadData` D1;`test/tools/liveChart.mjs`(手動).
+
+### W15 opt本身與快照(四入口一致)
+
+- 四入口(`downloadData`、`saveData`、`syncData`、`getCode`)皆於最前以`checkOpt`檢測opt本身:`undefined`/`null`視為未給;其餘須為原型為`Object.prototype`或`null`之物件,否則`invalid opt: must be a readable object`(主控裁示乙,同w-dwdata-binance資金費率函數;Promise之入口reject,同步之入口throw).
+- 其後`snapOpt`把該入口所讀之核心鍵與市場專屬之鍵(去重)各讀一次(只讀自有屬性,不讀繼承鍵;讀取拋錯記為`READ_FAILED`)存為凍結之快照;其後一律讀快照,不改寫呼叫端之opt(V9、V11、K4).
+- 嚴格鍵遇`READ_FAILED`即拒;執行參數遇之改用預設(`opt.debug`時另警告).
+- 設定之快照:`downloadData`為`{ code, timeStart, timeEnd, endpoint, useEvents, useOpenBar, userAgent, useShowLog, fo, onTrace }`;`saveData`/`syncData`另有`name`、`dayStart`、`fp`(絕對路徑)、`timeSyncInterval`;內部函數只收快照.`syncData`於建立時取快照,每輪以同一快照執行.
+- 單一擁有者:`src/opts.mjs`之`checkOpt`、`snapOpt`、`rdStrict`、`snapReader`、`makeView`;`src/createDwdata.mjs`之`readCode`、`readDownload`、`readSave`.
+- 測試:`unit-opts` O3、O4、O6、O7;`api-entrances` E3、E4、E5;`api-saveData` S14;`api-syncData` Y5、Y8.
+
+### W16 HTTP之請求(Node內建fetch)
+
+- `fetch(url, { method: 'GET', headers: { 'User-Agent', 'Accept': 'application/json' }, redirect: 'follow', signal })`;計時器涵蓋標頭與本體;回應為`{ status, headers(小寫鍵之一般物件), data }`,`data`不看Content-Type一律試`JSON.parse`,失敗保留原文.不依賴axios;不提供注入fetch之選項(測試打本機假伺服器);不設回應大小上限;代理不另設選項.
+- 轉址:跟隨(fetch至多20次);最終網址須與請求網址同源(主控裁示乙,原則1),不同源判`invalidResponse`且不讀其本體;同一次嘗試內之各跳不經節制.300不跟隨(fetch之行為,與原型axios不同).
+- `Retry-After`:各項為非負整數秒或IMF-fixdate;多值依文法逐項解析(日期內之逗號不切開),略去不合之項、取有效者之最長(原則3);全無效為無;過去之日期為0.
+- `opt.userAgent`:`/^[\x21-\x7E](?:[\x20-\x7E]{0,254}[\x21-\x7E])?$/`(可見ASCII,首尾非空白),否則改用預設(含控制字元或非Latin-1者原本於送出前失敗而白白重試).較第766項報告§2第7點之`/^[\x20-\x7E]{1,256}$/`更嚴(刻意):首尾空白會被fetch修剪,檢測之值與送出之值不同(K4).
+- `opt.endpoint`(下載來源之嚴格鍵):原字串須以`http://`或`https://`接主機起首(協定之單一判定),不得含空白、控制字元、反斜線、`?`、`#`,主機段不得含`@`(含空之帳密,如`http://:@h/`;路徑之`@`可用),須可解析且無帳密;使用之值取自解析結果`origin + pathname`(補`/`),檢查之值即使用之值;訊息`invalid opt.endpoint: must be an http or https URL without credentials, query, fragment or spaces`.
+- fetch另送之標頭(`accept-language: *`、`sec-fetch-mode: cors`、`accept-encoding: gzip, deflate`)不另設;是否影響被擋由`test/tools/liveChart.mjs`觀察.
+- 單一擁有者:`src/requestChart.mjs`之`requestOnce`、`parseRetryAfter`、`classifyResult`、`isUserAgent`;`src/downloadData.mjs`之`toEndpoint`.
+- 測試:`api-requestChart` K1、K8、K9、K15~K19;`api-downloadData` D14.
+
+### W17 本套件自寫之最小實作(wsemi提供後改用)
+
+- 嚴格讀取(未給取預設、讀取拋錯與給了而無效皆拒、只讀一次):`src/opts.mjs`之`snapOpt`、`rdStrict`;wsemi 1.9.90之`getOptReader`無此模式(讀取拋錯視為未給).
+- 路徑參數之單一判定:`src/checkPaths.mjs`之`isPathRoot`、`isPathName`(判定同w-dwdata-binance之`checkPaths`).
+- 以上由主控另立項目(第770項)向wsemi提出;wsemi提供後改用,並刪除本檔所列之自寫實作.
+
+### W18 全域節制
+
+- 節制之狀態存於`globalThis[Symbol.for('w-dwdata-yahoo.gate.v1')]`(形狀`{ last, chain }`為跨版本之契約,形狀改變時改用新鍵);同一行程內本套件之各份模組(市場套件之dist各自內嵌本核心)共用同一節制;`resetGate`就地重設(供測試).
+- 理由:市場套件之`main`為dist,dist內嵌核心時兩個bundle各有模組層之狀態,「npm去重即共用」不成立.
+- **核心之任何修正須待市場套件重建發布,才到達以其`main`引用者**:核心發布即連動重建市場套件.
+- 單一擁有者:`src/requestChart.mjs`之`GATE_KEY`、`getGate`、`waitGate`、`resetGate`.
+- 測試:`api-requestChart` K20;發布前另以`npm pack`之產物建兩個bundle驗共用(見state).
+
+### W19 診斷輸出之遮罩
+
+- 遠端字串(`chart.error.code`)進log前先截80個UTF-16碼元(不少於40個字元;免得處理極長之字串),經wsemi之`maskDiagCtrl`(控制字元換成`?`)並截至40字元(`showCode`);`syncData`之拋錯印wsemi之`getDiagBriefErr(err, { format: 'text', nested: ['cause'] })`(類別與碼,不含訊息);endpoint拒絕帳密,錯誤訊息不含輸入值(dspec D1~D3、V20).
+- 測試:`api-downloadData` D15;`api-syncData` Y5.
+
+### W20 檔名對應
+
+- 檔名為`<代號>.json`;不合wsemi之`isFileName`之Windows嚴格規則者(第一段為保留裝置名,如`CON.json`、`CON.DE.json`、`COM0.json`)加前綴`_`(主控裁示甲),再驗最終檔名;回傳之`fp`為實際之路徑,檔內之`code`為代號本身.
+- 加前綴後之再驗為防禦分支:通用代號規則之字元集內不可達(`unit-checkPaths` C5窮舉長度1~4之全部代號).
+- 單一擁有者:`src/checkPaths.mjs`之`fileNameOf`.
+- 測試:`unit-checkPaths` C4、C5;`api-saveData` S8、S13.
+
+### W21 市場描述之契約
+
+- `createDwdata(market)`(工廠,同步拋錯):`market`須為可讀之一般物件;`pkg`、`optKeys`、`normalizeSymbol`各為自有之資料屬性(不讀繼承鍵;存取器、讀取拋錯即拒`invalid market: must be a readable object`),各讀一次後凍結.
+- `pkg`:`/^[a-z0-9][a-z0-9-]{0,48}$/`(作為getOptReader之前綴,加函數名不逾64字元);`optKeys`:可省略(`[]`),須為非空字串之陣列(讀一次之副本);`normalizeSymbol`:函數.
+- `normalizeSymbol(symbol, view)`:不帶接收者同步呼叫;拋Error原樣拋出,拋非Error改拋`invalid symbol: must be a valid symbol`;回傳須為原始字串且`toYahooSymbol(r) === r`,否則`invalid market.normalizeSymbol: must return a normalized Yahoo symbol`;`view.rd`/`view.strict`只能讀`optKeys`所列之鍵(否則`invalid market.optKeys: must include every key read by normalizeSymbol`).
+- `getCode`由核心工廠提供(市場套件不另寫).
+- 單一擁有者:`src/createDwdata.mjs`之`checkMarket`、`normalizeCode`;`src/opts.mjs`之`makeView`.
+- 測試:`unit-yahooSymbol` Y3~Y7;`api-entrances` E2、E6.
+
+### W22 通用之Yahoo代號規則
+
+- 只收ASCII,`/^\^?[A-Za-z0-9&]+(?:[.\-=][A-Za-z0-9&]+){0,3}$/`,長度1~24,先驗格式再轉大寫;不補後綴、不改股別之寫法;訊息`invalid symbol: must be a Yahoo symbol like 'AAPL', 'BRK-B', '2330.TW' or '^GSPC'`.`WDwdataYahoo()`以`YAHOO_MARKET`(`pkg: 'w-dwdata-yahoo'`、`optKeys: []`)使用之.
+- 單一擁有者:`src/yahooSymbol.mjs`.
+- 測試:`unit-yahooSymbol` Y1、Y2、Y8(以獨立之判定隨機對拍2萬筆);`api-entrances` E1.
+
+## 站點與判準
+
+- 資料之實測站點(台股、美股之筆數、除權息、零量列等)屬各市場套件之帳本;本套件之連網核對見`test/tools/liveChart.mjs`(L1~L4).
+- fetch對原型(axios)之逐列對照(本機假伺服器;第766項之實測):主控之12列與表外17列,本套件之預期結果與測試名見`sgud/state/state.md`.
+- 未實測:三個`UND_ERR_*`逾時碼之實際觸發(須連到不回應之外部位址;以`classifyResult`之純函數案逐碼斷言);HTTPS經代理.
+
+## 破壞性變更紀錄
+
+- 1.0.0(首版,自市場套件之原型抽出):相對原型之刻意差異——opt不可讀或非一般物件即拒(原型:視為未給)、`fdData`無效即拒(原型:改用預設)、嚴格鍵之讀取拋錯即拒(原型:視為未給)、`endpoint`收嚴、`gmtoffset`不轉換數字字串、多值`Retry-After`取最長(原型:取第一個)、`ECONNABORTED`不視為逾時、`timeRequest`上限300000、`userAgent`收嚴、跨來源轉址判`invalidResponse`、300不跟隨、保留裝置名之檔名加前綴`_`、各訊息依V19改寫.
