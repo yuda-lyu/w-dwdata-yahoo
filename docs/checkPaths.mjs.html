@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>checkPaths.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#rdInt">rdInt</a></li><li><a href="global.html#rdStrict">rdStrict</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#snapOpt">snapOpt</a></li><li><a href="global.html#snapReader">snapReader</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">checkPaths.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import isestr from 'wsemi/src/isestr.mjs'
+import isFileName from 'wsemi/src/isFileName.mjs'
+import { rdStrict } from './opts.mjs'
+
+
+//組成寫入路徑之參數之檢測(內部使用; 本套件之單一判定, saveData與syncData共用); 判定同w-dwdata-binance之checkPaths(非空字串、不含NUL; 一段之名稱另經wsemi之isFileName之Windows嚴格規則), 訊息依'invalid &lt;名稱>: must be &lt;種類>'且不帶輸入值
+//wsemi尚無路徑參數之單一判定函數, 本檔為本套件自寫之最小實作(wsemi提供後改用, 見sgud/rule/rulebook.md之W17)
+
+
+//SEGMENT_OPT, 路徑之一段之規則(wsemi isFileName): 固定套Windows之嚴格規則而不依執行環境, 同一值於各平台之結果相同
+let SEGMENT_OPT = { platform: 'win32', win32Strict: true }
+
+
+let MSG_NAME = 'invalid name: must be a single folder name (non-empty, no path separators, not \'.\' or \'..\', no control characters or &lt;>:"|?*, no trailing dot or space, not a Windows reserved device name)'
+
+
+//isPathRoot, 根資料夾路徑(fdData): 非空字串且不含NUL; 為使用端指定之路徑, 可含分隔字元與'..'
+let isPathRoot = (v) => {
+    return isestr(v) &amp;&amp; !v.includes('\0')
+}
+
+
+//isPathName, 組成路徑之一段(name): 另須只指向上層資料夾內之一個項目(不含'/'與反斜線、不為'.'與'..'、不含控制字元與&lt;>:"|?*、尾端非點或空白、不為Windows保留裝置名)
+let isPathName = (v) => {
+    return isPathRoot(v) &amp;&amp; isFileName(v, SEGMENT_OPT)
+}
+
+
+/**
+ * 檢測name(資料夾名；一般參數)，無效即拋(固定訊息，不帶輸入值)。
+ *
+ * @function checkName
+ * @param {*} name - 資料夾名
+ */
+let checkName = (name) => {
+    if (!isPathName(name)) {
+        throw new Error(MSG_NAME)
+    }
+}
+
+
+/**
+ * 讀取快照之opt.fdData(決定寫入目標之嚴格鍵)：undefined與null視為未給(用'./data')；給了而無效(非字串、空字串、含NUL)或讀取拋錯即拋'invalid opt.fdData: must be a non-empty string without NUL characters'，不改用預設(改用預設會使資料寫到使用端未預期之處)。
+ *
+ * @function readFdData
+ * @param {Object} snap - opt之快照
+ * @returns {String} 回傳根資料夾路徑
+ */
+let readFdData = (snap) => {
+    return rdStrict(snap, 'fdData', './data', isPathRoot, 'a non-empty string without NUL characters')
+}
+
+
+/**
+ * 取得代號之存檔檔名：'&lt;代號>.json'；不合wsemi之isFileName之Windows嚴格規則者(第一段為保留裝置名，如'CON.json'、'CON.DE.json')加前綴'_'(如'_CON.json')，再驗最終檔名。
+ *
+ * @function fileNameOf
+ * @param {String} code - 資料來源所用之代號(已經通用之Yahoo代號規則驗證)
+ * @returns {String} 回傳檔名
+ */
+let fileNameOf = (code) => {
+    let fn = `${code}.json`
+    if (!isFileName(fn, SEGMENT_OPT)) {
+        fn = `_${fn}`
+    }
+    if (!isFileName(fn, SEGMENT_OPT)) { //防禦: 通用之代號規則只收字母、數字與'^&amp;.-=', 加前綴後必合
+        throw new Error('invalid symbol: must be usable as a file name')
+    }
+    return fn
+}
+
+
+export { SEGMENT_OPT, MSG_NAME, isPathRoot, isPathName, checkName, readFdData, fileNameOf }
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Nov 30 2026 16:16:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>
