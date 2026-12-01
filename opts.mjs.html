@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#rdInt">rdInt</a></li><li><a href="global.html#rdStrict">rdStrict</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#snapOpt">snapOpt</a></li><li><a href="global.html#snapReader">snapReader</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
     
 </nav>
 
@@ -45,185 +45,69 @@
     
     <section>
         <article>
-            <pre class="prettyprint source linenums"><code>import iseint from 'wsemi/src/iseint.mjs'
-import cint from 'wsemi/src/cint.mjs'
-import getOptReader from 'wsemi/src/getOptReader.mjs'
+            <pre class="prettyprint source linenums"><code>//opt之讀取(內部使用; 本套件之單一擁有者, 四入口共用): 每入口以wsemi之getOptReader(tag, opt, { keys })建立一個讀取函數rd, keys之各鍵於入口依序預讀(快照: 只讀一般物件之自有屬性、每鍵只取一次), 其後嚴格鍵(rd.strict)、執行參數(rd、rd.int)、轉傳之值(rd.read)皆讀同一份快取, 不再讀opt
+//opt本身(V4丙): 非一般物件或不可讀時一般之鍵視為未給; 讀嚴格鍵之入口經rd.strict拒'invalid opt: must be a readable object'
 
 
-//opt之讀取(內部使用; 本套件之單一擁有者, 四入口共用): 每入口一次檢測opt本身, 再把用到之各鍵各讀一次存為快照, 其後一律讀快照(不再讀opt)
-//wsemi之getOptReader無「讀取拋錯即無效」之嚴格讀取, 本檔之嚴格讀取為本套件自寫之最小實作(wsemi提供後改用, 見sgud/rule/rulebook.md之W17)
-
-
-//READ_FAILED, 快照中「讀取拋錯」之標記(凍結之物件): 嚴格鍵遇之即拒; 執行參數遇之改用預設(opt.debug時另警告)
-let READ_FAILED = Object.freeze({ readFailed: true })
-
-
-let MSG_OPT = 'invalid opt: must be a readable object'
+let MSG_KEYS = 'invalid market.optKeys: must include every key read by normalizeSymbol'
 
 
 /**
- * 檢測opt本身(內部使用)：undefined與null視為未給(回傳null)；其餘須為可讀之一般物件(原型為Object.prototype或null)，否則拋'invalid opt: must be a readable object'(陣列、函數、數字、字串、類別實例、已撤銷之Proxy、取原型即拋錯之Proxy皆是)。
+ * 有嚴格鍵之入口(downloadData、saveData、syncData)於最前拒非一般物件或不可讀之opt(內部使用；V4丙：讀嚴格鍵之函數拒之，於最前拒使opt之判定先於一般參數)：rd.opt為'invalid'或'unreadable'時經wsemi之rd.strict拋其訊息'invalid opt: must be a readable object'(訊息之單一擁有者為wsemi)；'absent'與'object'不動作。
  *
- * @function checkOpt
- * @param {*} opt - 呼叫端之opt
- * @returns {Object|null} 回傳opt本身，未給時為null
+ * @function rejectOpt
+ * @param {Function} rd - wsemi之getOptReader之回傳
  */
-let checkOpt = (opt) => {
-    if (opt === undefined || opt === null) {
-        return null
+let rejectOpt = (rd) => {
+    if (rd.opt === 'invalid' || rd.opt === 'unreadable') {
+        rd.strict('opt', undefined, () => true, 'a readable object') //opt非一般物件時rd.strict必拋(不讀鍵)
     }
-    let b = false
-    try {
-        if (typeof opt === 'object') {
-            let p = Object.getPrototypeOf(opt)
-            b = p === Object.prototype || p === null
-        }
-    }
-    catch (err) {
-        b = false
-    }
-    if (!b) {
-        throw new Error(MSG_OPT)
-    }
-    return opt
 }
 
 
 /**
- * 取得opt之快照(內部使用)：先以checkOpt檢測opt本身，再對keys之各鍵各讀一次(只讀自有屬性，不讀繼承鍵)；讀取拋錯(存取器、Proxy之陷阱)者記為READ_FAILED。回傳凍結之無原型物件，其後一律讀快照，不再讀opt(檢測之值即使用之值)。
- *
- * @function snapOpt
- * @param {*} opt - 呼叫端之opt
- * @param {Array} keys - 鍵名陣列
- * @returns {Object} 回傳凍結之快照物件
- */
-let snapOpt = (opt, keys) => {
-    let o = checkOpt(opt)
-    let snap = Object.create(null)
-    for (let k of new Set(keys)) {
-        let v
-        if (o !== null) {
-            try {
-                v = Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined
-            }
-            catch (err) {
-                v = READ_FAILED
-            }
-        }
-        snap[k] = v
-    }
-    return Object.freeze(snap)
-}
-
-
-/**
- * 讀取快照之嚴格鍵(決定資料口徑、下載來源或寫入目標之選項；內部使用)：undefined與null視為未給(用預設)；給了而無效(check未回傳恰為true、check拋錯)或讀取拋錯(READ_FAILED)即拋'invalid opt.&lt;名稱>: must be &lt;種類>'，不帶輸入值，不改用預設。
- *
- * @function rdStrict
- * @param {Object} snap - snapOpt之回傳
- * @param {String} key - 鍵名
- * @param {*} def - 預設值
- * @param {Function} check - 檢測函數(v)=>布林值，須回傳恰為true才算有效
- * @param {String} desc - 種類描述，例如 'a boolean'
- * @returns {*} 回傳選項值(檢測之值即使用之值)
- */
-let rdStrict = (snap, key, def, check, desc) => {
-    let v = snap[key]
-    let msg = `invalid opt.${key}: must be ${desc}`
-    if (v === READ_FAILED) {
-        throw new Error(msg)
-    }
-    if (v === undefined || v === null) {
-        return def
-    }
-    let b = false
-    try {
-        b = check(v) === true
-    }
-    catch (err) {
-        b = false
-    }
-    if (!b) {
-        throw new Error(msg)
-    }
-    return v
-}
-
-
-/**
- * 讀取opt之整數類執行參數(內部使用)：undefined與null視為未給，給了而無效(非整數、Infinity、'0x10'、超出安全整數、超出spec範圍、讀取拋錯等)者改用預設，不拋錯；有效者(數字或數字字串)以wsemi之cint轉為數值後回傳(iseint通過者cint，其後一律使用轉換值)。
- * 無效時之警告(opt.debug為true才輸出，不含輸入值)由wsemi之getOptReader處理。
- *
- * @function rdInt
- * @param {Function} rd - wsemi之getOptReader回傳之讀取函數
- * @param {String} key - 鍵名
- * @param {Integer} def - 預設值
- * @param {Object} spec - iseint之範圍設定，例如 { use: 'count' }、{ use: 'timer', min: 1 }
- * @param {String} desc - 種類描述(供opt.debug之警告)，例如 'a non-negative integer'
- * @returns {Integer} 回傳整數
- */
-let rdInt = (rd, key, def, spec, desc) => {
-    let v = rd(key, undefined, (x) => iseint(x, spec), desc, String(def))
-    if (v === undefined) {
-        return def
-    }
-    return cint(v) //-0亦得0(cint不回-0; 測試unit-opts O1釘住)
-}
-
-
-/**
- * 由快照建立執行參數之讀取函數(內部使用)：即wsemi之getOptReader讀快照(opt.debug與opt.funLog取自快照)；讀取拋錯之鍵(READ_FAILED)不通過任何種類檢測，改用預設。
- *
- * @function snapReader
- * @param {String} tag - 警告訊息之前綴(套件名與函數名)
- * @param {Object} snap - snapOpt之回傳(須含debug與funLog兩鍵)
- * @returns {Function} 回傳讀取函數，同wsemi之getOptReader
- */
-let snapReader = (tag, snap) => {
-    return getOptReader(tag, snap)
-}
-
-
-/**
- * 建立供市場描述之normalizeSymbol讀其專屬選項之視圖(內部使用)：只能讀market.optKeys所列之鍵(讀其他鍵即拋'invalid market.optKeys: must include every key read by normalizeSymbol')，皆讀同一份快照。
- * view.rd同wsemi之getOptReader之讀取函數(執行參數：無效改用預設；讀取拋錯亦改用預設)，view.rd.read(key)回傳原值(讀取拋錯者為undefined)；view.strict(key, def, check, desc)同rdStrict(決定資料口徑：未給用預設，讀取拋錯或給了而無效即拋)。
+ * 建立供市場描述之normalizeSymbol讀其專屬選項之視圖(內部使用)：只能讀market.optKeys所列之鍵(讀其他鍵即拋'invalid market.optKeys: must include every key read by normalizeSymbol')，皆讀入口之同一個讀取函數(同一份快照)。
+ * view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def, check, desc, defDesc)(執行參數：無效或讀取拋錯改用預設，opt.debug時警告)、view.rd.int、view.rd.read、view.rd.status，另帶view.rd.opt、view.rd.debug、view.rd.funLog；view.strict(key, def, check, desc)即rd.strict(決定資料口徑：未給用預設，讀取拋錯或給了而無效即拋；opt非一般物件或不可讀即拋'invalid opt: must be a readable object')。
  *
  * @function makeView
- * @param {String} tag - 警告訊息之前綴
- * @param {Object} snap - snapOpt之回傳
+ * @param {Function} rd - wsemi之getOptReader之回傳
  * @param {Array} optKeys - 市場專屬之鍵名陣列
  * @returns {Object} 回傳凍結之物件 { rd, strict }
  */
-let makeView = (tag, snap, optKeys) => {
-    let base = snapReader(tag, snap)
+let makeView = (rd, optKeys) => {
     let declared = (key) => {
         if (!optKeys.includes(key)) {
-            throw new Error('invalid market.optKeys: must include every key read by normalizeSymbol')
+            throw new Error(MSG_KEYS)
         }
     }
-    let rd = (key, def, check, desc, defDesc) => {
+    let vrd = (key, def, check, desc, defDesc) => {
         declared(key)
-        if (snap[key] === READ_FAILED) {
-            return base(key, def, () => false, desc, defDesc)
-        }
-        return base(key, def, check, desc, defDesc)
+        return rd(key, def, check, desc, defDesc)
     }
-    rd.read = (key) => {
+    vrd.int = (key, def, spec, desc) => {
         declared(key)
-        let v = snap[key]
-        return v === READ_FAILED ? undefined : v
+        return rd.int(key, def, spec, desc)
     }
-    rd.debug = base.debug
-    rd.funLog = base.funLog
+    vrd.read = (key) => {
+        declared(key)
+        return rd.read(key)
+    }
+    vrd.status = (key) => {
+        declared(key)
+        return rd.status(key)
+    }
+    vrd.opt = rd.opt
+    vrd.debug = rd.debug
+    vrd.funLog = rd.funLog
     let strict = (key, def, check, desc) => {
         declared(key)
-        return rdStrict(snap, key, def, check, desc)
+        return rd.strict(key, def, check, desc)
     }
-    return Object.freeze({ rd, strict })
+    return Object.freeze({ rd: vrd, strict })
 }
 
 
-export { READ_FAILED, checkOpt, snapOpt, rdStrict, rdInt, snapReader, makeView }
+export { rejectOpt, makeView }
 </code></pre>
         </article>
     </section>
@@ -238,7 +122,7 @@ export { READ_FAILED, checkOpt, snapOpt, rdStrict, rdInt, snapReader, makeView }
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Nov 30 2026 16:16:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 01 2026 11:09:59 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
