@@ -1,7 +1,6 @@
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 import isday from 'wsemi/src/isday.mjs'
 import timers from './timers.mjs'
-import { rdStrict } from './opts.mjs'
 import { readFdData } from './checkPaths.mjs'
 import { DOWNLOAD_KEYS, downloadDataDetail } from './downloadData.mjs'
 
@@ -15,15 +14,15 @@ let SAVE_KEYS = [...DOWNLOAD_KEYS, 'dayStart', 'fdData']
 
 
 /**
- * 讀取快照之存檔之嚴格鍵(內部使用)：dayStart(決定資料口徑)、fdData(決定寫入目標)給了而無效或讀取拋錯即拋(不帶輸入值)。
+ * 讀取存檔之嚴格鍵(內部使用)：dayStart(決定資料口徑)、fdData(決定寫入目標)給了而無效或讀取拋錯即拋(不帶輸入值)。
  *
  * @function readSaveStrict
- * @param {Object} snap - opt之快照
+ * @param {Function} rd - wsemi之getOptReader之回傳(入口之讀取函數)
  * @returns {Object} 回傳物件 { dayStart, fdData }
  */
-let readSaveStrict = (snap) => {
-    let dayStart = rdStrict(snap, 'dayStart', DAY_START, isday, 'a date string YYYY-MM-DD')
-    let fdData = readFdData(snap)
+let readSaveStrict = (rd) => {
+    let dayStart = rd.strict('dayStart', DAY_START, isday, 'a date string YYYY-MM-DD')
+    let fdData = readFdData(rd)
     return { dayStart, fdData }
 }
 

@@ -2,7 +2,6 @@ import isday from 'wsemi/src/isday.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import maskDiagCtrl from 'wsemi/src/maskDiagCtrl.mjs'
 import timers from './timers.mjs'
-import { rdStrict } from './opts.mjs'
 import { USER_AGENT, FETCH_KEYS, isUserAgent, readFetchOpts, requestChart } from './requestChart.mjs'
 import { parseChart } from './parseChart.mjs'
 
@@ -81,34 +80,34 @@ let checkTimes = (timeStart, timeEnd) => {
 
 
 /**
- * 讀取快照之下載之嚴格鍵(下載來源與決定資料口徑之選項；內部使用)：endpoint、useEvents、useOpenBar給了而無效或讀取拋錯即拋'invalid opt.<名稱>: must be <種類>'(不帶輸入值)。
+ * 讀取下載之嚴格鍵(下載來源與決定資料口徑之選項；內部使用)：endpoint、useEvents、useOpenBar以wsemi之rd.strict讀取，給了而無效或讀取拋錯即拋'invalid opt.<名稱>: must be <種類>'(不帶輸入值)。
  *
  * @function readDownloadStrict
- * @param {Object} snap - opt之快照
+ * @param {Function} rd - wsemi之getOptReader之回傳(入口之讀取函數)
  * @returns {Object} 回傳物件 { endpoint, useEvents, useOpenBar }
  */
-let readDownloadStrict = (snap) => {
-    let ep = rdStrict(snap, 'endpoint', ENDPOINT, (v) => toEndpoint(v) !== null, DESC_ENDPOINT)
+let readDownloadStrict = (rd) => {
+    let ep = rd.strict('endpoint', ENDPOINT, (v) => toEndpoint(v) !== null, DESC_ENDPOINT)
     let endpoint = toEndpoint(ep)
-    let useEvents = rdStrict(snap, 'useEvents', false, isbol, 'a boolean')
-    let useOpenBar = rdStrict(snap, 'useOpenBar', false, isbol, 'a boolean')
+    let useEvents = rd.strict('useEvents', false, isbol, 'a boolean')
+    let useOpenBar = rd.strict('useOpenBar', false, isbol, 'a boolean')
     return { endpoint, useEvents, useOpenBar }
 }
 
 
 /**
- * 讀取下載之執行參數(內部使用)：userAgent、useShowLog、請求之選項給了而無效改用預設(不拋；opt.debug為true時另警告)；onTrace非函數視為未給。
+ * 讀取下載之執行參數(內部使用)：userAgent、useShowLog、請求之選項給了而無效或讀取拋錯改用預設(不拋；opt.debug為true時另警告)；onTrace取快照之原值(rd.read)，非函數視為未給(不警告)。
  *
  * @function readDownloadRun
- * @param {Function} rd - wsemi之getOptReader讀快照之讀取函數
- * @param {Object} snap - opt之快照
+ * @param {Function} rd - wsemi之getOptReader之回傳(入口之讀取函數)
  * @returns {Object} 回傳物件 { userAgent, useShowLog, fo, onTrace }
  */
-let readDownloadRun = (rd, snap) => {
+let readDownloadRun = (rd) => {
     let userAgent = rd('userAgent', USER_AGENT, isUserAgent, 'a string of 1 to 256 visible ASCII characters', `'${USER_AGENT}'`)
     let useShowLog = rd('useShowLog', false, isbol, 'a boolean', 'false')
     let fo = readFetchOpts(rd)
-    let onTrace = typeof snap.onTrace === 'function' ? snap.onTrace : null
+    let f = rd.read('onTrace')
+    let onTrace = typeof f === 'function' ? f : null
     return { userAgent, useShowLog, fo, onTrace }
 }
 

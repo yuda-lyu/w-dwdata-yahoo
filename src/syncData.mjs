@@ -1,6 +1,5 @@
 import getTrace from 'wsemi/src/getTrace.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
-import { rdInt } from './opts.mjs'
 import { SAVE_KEYS, saveWithSettings } from './saveData.mjs'
 
 
@@ -16,11 +15,11 @@ let SYNC_KEYS = [...SAVE_KEYS, 'timeSyncInterval']
  * 讀取同步間隔(執行參數；內部使用)：正整數，上限2147483647，無效改用預設(6小時)。
  *
  * @function readSyncInterval
- * @param {Function} rd - wsemi之getOptReader讀快照之讀取函數
+ * @param {Function} rd - wsemi之getOptReader之回傳(入口之讀取函數)
  * @returns {Integer} 回傳毫秒數
  */
 let readSyncInterval = (rd) => {
-    return rdInt(rd, 'timeSyncInterval', TIME_SYNC_INTERVAL, { use: 'timer', min: 1 }, 'a positive integer')
+    return rd.int('timeSyncInterval', TIME_SYNC_INTERVAL, { use: 'timer', min: 1 }, 'a positive integer')
 }
 
 

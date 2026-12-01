@@ -2,8 +2,8 @@ import get from 'lodash-es/get.js'
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import getTrace from 'wsemi/src/getTrace.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import timers from './timers.mjs'
-import { snapOpt, snapReader, rdInt } from './opts.mjs'
 
 
 //USER_AGENT, 預設之User-Agent
@@ -32,23 +32,23 @@ let isUserAgent = (v) => {
 
 
 /**
- * 由讀取函數取得請求之選項(重試次數、重試間隔、等待上限、逾時、請求間隔；內部使用)。皆為執行參數：undefined與null視為未給，給了而無效(非整數、Infinity、'0x10'、負數、超出範圍、讀取拋錯等)者改用預設，不拋錯；整數類接受數字字串並轉為數值(如'3'即3)，其後一律使用轉換值。
+ * 由讀取函數取得請求之選項(重試次數、重試間隔、等待上限、逾時、請求間隔；內部使用)。皆為執行參數，以wsemi之rd.int讀取：undefined與null視為未給，給了而無效(非整數、Infinity、'0x10'、負數、超出範圍、讀取拋錯等)者改用預設，不拋錯；整數類接受數字字串並轉為數值(如'3'即3；-0為0)，其後一律使用轉換值。
  *
  * @function readFetchOpts
- * @param {Function} rd - 讀取函數(wsemi之getOptReader讀opt之快照)
+ * @param {Function} rd - wsemi之getOptReader之回傳(入口之讀取函數)
  * @returns {Object} 回傳物件 { retryTimes, timeRetry, timeRetryMax, timeRequest, timeInterval }
  */
 let readFetchOpts = (rd) => {
     let r = {}
     for (let [k, def, spec, desc] of FETCH_OPTS) {
-        r[k] = rdInt(rd, k, def, spec, desc)
+        r[k] = rd.int(k, def, spec, desc)
     }
     return r
 }
 
 
 /**
- * 取得請求之選項(內部使用；供測試)：同readFetchOpts，自opt建立快照(opt本身之檢測同各入口)。
+ * 取得請求之選項(內部使用；供測試)：同readFetchOpts，自opt建立讀取函數(各鍵於呼叫時預讀；無嚴格鍵，故opt非一般物件或不可讀時依V4丙視為未給而全取預設)。
  *
  * @function getFetchOpts
  * @param {Object} [opt={}] - 設定參數
@@ -60,8 +60,7 @@ let readFetchOpts = (rd) => {
  * @returns {Object} 回傳物件 { retryTimes, timeRetry, timeRetryMax, timeRequest, timeInterval }
  */
 let getFetchOpts = (opt = {}) => {
-    let snap = snapOpt(opt, [...FETCH_KEYS, 'debug', 'funLog'])
-    return readFetchOpts(snapReader('w-dwdata-yahoo getFetchOpts', snap))
+    return readFetchOpts(getOptReader('w-dwdata-yahoo getFetchOpts', opt, { keys: [...FETCH_KEYS, 'debug', 'funLog'] }))
 }
 
 

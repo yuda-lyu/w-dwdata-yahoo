@@ -1,52 +1,59 @@
 import assert from 'assert'
-import { MSG_NAME, isPathRoot, isPathName, checkName, readFdData, fileNameOf } from '../src/checkPaths.mjs'
-import { snapOpt } from '../src/opts.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import chkPath from 'wsemi/src/chkPath.mjs'
+import { checkName, readFdData, fileNameOf } from '../src/checkPaths.mjs'
 import { toYahooSymbol } from '../src/yahooSymbol.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 W12(name)、W9與K3例外〈寫入目標之路徑opt〉(fdData)、W20(檔名對應)
+//規格: sgud/rule/rulebook.md 之 W12(name)、W9與K3例外〈寫入目標之路徑opt〉(fdData)、W20(檔名對應); 判定與訊息取wsemi之chkPath(分層訊息)
 
-let MSG_FD = 'invalid opt.fdData: must be a non-empty string without NUL characters'
+let MSG_NAME_STR = 'invalid name: must be a non-empty string'
+let MSG_NAME_NUL = 'invalid name: must not contain a NUL character'
+let MSG_NAME_SEG = 'invalid name: must be a single file or folder name (no path separators, not \'.\' or \'..\', no control characters or <>:"|?*, no trailing dot or space, not a Windows reserved device name)'
+let MSG_FD_STR = 'invalid opt.fdData: must be a non-empty string'
+let MSG_FD_NUL = 'invalid opt.fdData: must not contain a NUL character'
 
 
 describe('unit-checkPaths', function() {
 
-    it('C1 name(一段之名稱): 非空字串、不含NUL與路徑分隔字元、不為.與..、Windows之嚴格規則; 無效即拋固定訊息', function() {
+    it('C1 name(一段之名稱): 非空字串、不含NUL與路徑分隔字元、不為.與..、Windows之嚴格規則; 無效即拋wsemi之分層訊息(不帶輸入值)', function() {
         let goods = ['sp100', 'a.b', 'A_b-1', 'com10', 'console', '.hidden', 'a..b', 'a b', '台股50', 'x'.repeat(64), 'CONX', 'nul1']
-        let bads = ['', '.', '..', '../x', 'a/b', 'a\\b', 'a.', 'a ', 'CON', 'con.txt', 'nul', 'Aux', 'com1', 'COM0', 'lpt9.x', 'conin$', 'CON .x', 'a:b', 'D:', 'a*b', 'a?b', 'a"b', 'a<b', 'a>b', 'a|b', 'a\nb', 'a\u0000b', 'a\u001fb', null, undefined, 5, {}, [], ['a'], true]
+        let bads = [
+            ['', MSG_NAME_STR], [null, MSG_NAME_STR], [undefined, MSG_NAME_STR], [5, MSG_NAME_STR], [{}, MSG_NAME_STR], [[], MSG_NAME_STR], [['a'], MSG_NAME_STR], [true, MSG_NAME_STR],
+            ['a\u0000b', MSG_NAME_NUL], ['\u0000', MSG_NAME_NUL],
+        ]
+        for (let n of ['.', '..', '../x', 'a/b', 'a\\b', 'a.', 'a ', 'CON', 'con.txt', 'nul', 'Aux', 'com1', 'COM0', 'lpt9.x', 'conin$', 'CON .x', 'a:b', 'D:', 'a*b', 'a?b', 'a"b', 'a<b', 'a>b', 'a|b', 'a\nb', 'a\u001fb', 'SECRET/x']) {
+            bads.push([n, MSG_NAME_SEG])
+        }
         for (let n of goods) {
-            assert.strictEqual(isPathName(n), true, n)
             checkName(n)
         }
-        for (let n of bads) {
-            assert.strictEqual(isPathName(n), false, JSON.stringify(n))
-            assert.throws(() => checkName(n), (err) => err.message === MSG_NAME, JSON.stringify(n))
+        for (let [n, msg] of bads) {
+            assert.throws(() => checkName(n), (err) => err.message === msg, JSON.stringify(n))
         }
     })
 
-    it('C2 fdData之判定: 非空字串且不含NUL(可含分隔字元與..)', function() {
-        for (let v of ['./data', 'D:/x/y', '../up', '/abs', 'a b', '台股', 'con']) {
-            assert.strictEqual(isPathRoot(v), true, v)
+    it('C3 readFdData(入口之讀取函數之嚴格鍵): 未給為./data; 可含分隔字元與..; 給了而無效或讀取拋錯即拋wsemi之分層訊息, 不改用預設', function() {
+        let rf = (opt) => readFdData(getOptReader('test', opt))
+        assert.strictEqual(rf({}), './data')
+        assert.strictEqual(rf(undefined), './data')
+        assert.strictEqual(rf({ fdData: null }), './data')
+        for (let v of ['./x', 'D:/x/y', '../up', '/abs', 'a b', '台股', 'con']) {
+            assert.strictEqual(rf({ fdData: v }), v)
         }
-        for (let v of ['', 'a\u0000b', '\u0000', null, undefined, 5, {}, [], ['./x'], true]) {
-            assert.strictEqual(isPathRoot(v), false, JSON.stringify(v))
-        }
-    })
-
-    it('C3 readFdData(快照之嚴格鍵): 未給為./data; 給了而無效或讀取拋錯即拋固定訊息, 不改用預設', function() {
-        let sn = (opt) => snapOpt(opt, ['fdData'])
-        assert.strictEqual(readFdData(sn({})), './data')
-        assert.strictEqual(readFdData(sn(undefined)), './data')
-        assert.strictEqual(readFdData(sn({ fdData: null })), './data')
-        assert.strictEqual(readFdData(sn({ fdData: './x' })), './x')
         let g = {}
         Object.defineProperty(g, 'fdData', {
             get: () => {
                 throw new Error('boom')
             },
         })
-        for (let opt of [{ fdData: '' }, { fdData: 5 }, { fdData: 'a\u0000b' }, { fdData: false }, g]) {
-            assert.throws(() => readFdData(sn(opt)), (err) => err.message === MSG_FD)
+        let bads = [
+            [{ fdData: '' }, MSG_FD_STR], [{ fdData: 5 }, MSG_FD_STR], [{ fdData: false }, MSG_FD_STR], [{ fdData: {} }, MSG_FD_STR], [{ fdData: ['./x'] }, MSG_FD_STR], [g, MSG_FD_STR],
+            [{ fdData: 'a\u0000b' }, MSG_FD_NUL], [{ fdData: '\u0000' }, MSG_FD_NUL],
+            [5, 'invalid opt: must be a readable object'], [[], 'invalid opt: must be a readable object'],
+        ]
+        for (let [opt, msg] of bads) {
+            assert.throws(() => rf(opt), (err) => err.message === msg, msg)
         }
     })
 
@@ -60,7 +67,7 @@ describe('unit-checkPaths', function() {
         }
     })
 
-    it('C5 檔名之窮舉(防禦分支之等價): 通用代號規則之字元集內, 長度1~4之全部代號之檔名皆合isFileName之嚴格規則(加前綴後必合)', function() {
+    it('C5 檔名之窮舉(防禦分支之等價): 通用代號規則之字元集內, 長度1~4之全部代號之檔名皆合chkPath之一段之規則(加前綴後必合)', function() {
         //fileNameOf之第二次驗證不會失敗: 窮舉證據(字元集A、C、O、N、U、L、P、R、X、1、9、^、&、.、-、=)
         let CH = ['A', 'C', 'O', 'N', 'U', 'L', 'P', 'R', 'X', '1', '9', '^', '&', '.', '-', '=']
         let n = 0
@@ -71,7 +78,7 @@ describe('unit-checkPaths', function() {
                 if (c !== null) {
                     n++
                     let f = fileNameOf(c)
-                    assert.ok(isPathName(f), f)
+                    assert.strictEqual(chkPath(f, 'f', { segment: true }), '', f)
                     if (f.startsWith('_')) {
                         pre++
                     }

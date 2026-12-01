@@ -4,7 +4,6 @@ import path from 'path'
 import timers from '../src/timers.mjs'
 import { resetGate } from '../src/requestChart.mjs'
 import { DAY_START } from '../src/saveData.mjs'
-import { MSG_NAME } from '../src/checkPaths.mjs'
 import { YAHOO_MARKET } from '../src/yahooSymbol.mjs'
 import createDwdata, { checkMarket, readSave } from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
@@ -222,16 +221,21 @@ describe('api-saveData', function() {
         assert.strictEqual(fs.existsSync(path.join(fdRoot, 's5new')), false)
     })
 
-    it('S6 name須可作為單一資料夾名稱: 無效即拋(先於連網與建夾, 訊息固定且不帶輸入值)', async function() {
-        let MSG = MSG_NAME
-        assert.strictEqual(MSG, 'invalid name: must be a single folder name (non-empty, no path separators, not \'.\' or \'..\', no control characters or <>:"|?*, no trailing dot or space, not a Windows reserved device name)')
-        let bads = ['', '.', '..', '../x', 'a/b', 'a\\b', 'a.', 'a ', 'CON', 'con.txt', 'nul', 'Aux', 'com1', 'lpt9.x', 'a:b', 'a*b', 'a?b', 'a"b', 'a<b', 'a|b', 'a\nb', 'a\u0000b', null, undefined, 5, {}, [], true]
-        for (let n of bads) {
+    it('S6 name須可作為單一資料夾名稱: 無效即拋(先於連網與建夾, 訊息為wsemi之chkPath之分層訊息且不帶輸入值)', async function() {
+        let MSG = 'invalid name: must be a single file or folder name (no path separators, not \'.\' or \'..\', no control characters or <>:"|?*, no trailing dot or space, not a Windows reserved device name)'
+        let MSG_STR = 'invalid name: must be a non-empty string'
+        let bads = ['.', '..', '../x', 'a/b', 'a\\b', 'a.', 'a ', 'CON', 'con.txt', 'nul', 'Aux', 'com1', 'lpt9.x', 'a:b', 'a*b', 'a?b', 'a"b', 'a<b', 'a|b', 'a\nb'].map((n) => [n, MSG])
+        bads.push(['a\u0000b', 'invalid name: must not contain a NUL character'])
+        for (let n of ['', null, undefined, 5, {}, [], true]) {
+            bads.push([n, MSG_STR])
+        }
+        for (let [n, msg] of bads) {
             let err = await rejected(saveData(n, fx.symbol, o()))
-            assert.strictEqual(err.message, MSG, JSON.stringify(n))
+            assert.strictEqual(err.message, msg, JSON.stringify(n))
         }
         //檢測之次序: name先於代號與嚴格鍵
-        assert.strictEqual((await rejected(saveData('', fx.badSymbol, o({ dayStart: 'x' })))).message, MSG)
+        assert.strictEqual((await rejected(saveData('', fx.badSymbol, o({ dayStart: 'x' })))).message, MSG_STR)
+        assert.strictEqual((await rejected(saveData('..', fx.badSymbol, o({ dayStart: 'x' })))).message, MSG)
         assert.strictEqual((await rejected(saveData('ok', fx.badSymbol, o({ dayStart: 'x' })))).message, fx.MSG_TEST_SYMBOL)
         assert.strictEqual(server.reqs().length, 0)
         assert.strictEqual(fs.existsSync(path.resolve(fdRoot, '../x')), false) //'../x'不會建在fdData之外
@@ -306,11 +310,13 @@ describe('api-saveData', function() {
                 throw new Error('boom')
             },
         })
-        let bads = [{ fdData: '' }, { fdData: 5 }, { fdData: 'a\u0000b' }, { fdData: {} }, { fdData: ['./x'] }, { fdData: true }].map((x) => ({ endpoint: server.url, timeInterval: 0, ...x }))
-        bads.push(g)
-        for (let opt of bads) {
+        //訊息為wsemi之chkPath之分層訊息(讀取拋錯與非字串同'non-empty string')
+        let MSG_STR = 'invalid opt.fdData: must be a non-empty string'
+        let bads = [[{ fdData: '' }, MSG_STR], [{ fdData: 5 }, MSG_STR], [{ fdData: 'a\u0000b' }, 'invalid opt.fdData: must not contain a NUL character'], [{ fdData: {} }, MSG_STR], [{ fdData: ['./x'] }, MSG_STR], [{ fdData: true }, MSG_STR]].map(([x, msg]) => [{ endpoint: server.url, timeInterval: 0, ...x }, msg])
+        bads.push([g, MSG_STR])
+        for (let [opt, msg] of bads) {
             let err = await rejected(saveData('s10', fx.symbol, opt))
-            assert.strictEqual(err.message, 'invalid opt.fdData: must be a non-empty string without NUL characters')
+            assert.strictEqual(err.message, msg)
         }
         let p = Proxy.revocable({}, {})
         p.revoke()

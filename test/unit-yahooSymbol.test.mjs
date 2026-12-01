@@ -1,8 +1,10 @@
 import assert from 'assert'
+import vm from 'vm'
 import { MSG_SYMBOL, toYahooSymbol, normalizeYahooSymbol, YAHOO_MARKET } from '../src/yahooSymbol.mjs'
 import createDwdata, { checkMarket, normalizeCode } from '../src/createDwdata.mjs'
 import WDwdataYahoo from '../src/WDwdataYahoo.mjs'
-import { snapOpt, makeView } from '../src/opts.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import { makeView } from '../src/opts.mjs'
 import fx from './tools/fixture.mjs'
 
 
@@ -22,7 +24,7 @@ let revoked = () => {
 let mkt = (x = {}) => ({ pkg: 'w-test', optKeys: [], normalizeSymbol: (s) => normalizeYahooSymbol(s), ...x })
 
 //view0, 無專屬鍵之視圖
-let view0 = () => makeView('t', snapOpt({}, ['debug', 'funLog']), [])
+let view0 = () => makeView(getOptReader('t', {}), [])
 
 
 describe('unit-yahooSymbol', function() {
@@ -88,6 +90,9 @@ describe('unit-yahooSymbol', function() {
         let n = Object.assign(Object.create(null), mkt())
         assert.strictEqual(checkMarket(n).pkg, 'w-test')
         assert.strictEqual(checkMarket(new Proxy(mkt(), {})).pkg, 'w-test')
+        //他realm之一般物件亦可用(判定為wsemi之isPlainObj)
+        let realm = vm.runInNewContext('({ pkg: "w-realm", optKeys: [], normalizeSymbol: (s) => String(s).toUpperCase() })')
+        assert.strictEqual(createDwdata(realm).getCode('abc'), 'ABC')
         //各鍵只讀一次, 快照後凍結, 不受其後改動影響
         let cnt = 0
         let src = mkt()

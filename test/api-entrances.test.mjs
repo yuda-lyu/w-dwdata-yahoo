@@ -116,8 +116,8 @@ describe('api-entrances', function() {
         assert.strictEqual(server.reqs().length, 3)
     })
 
-    it('E3 opt本身不可讀或非一般物件: 四入口皆於最前以同一訊息拒絕(Promise者reject, 同步者throw), 不連網、不建夾', async function() {
-        //主控裁示乙、原則4
+    it('E3 opt本身不可讀或非一般物件(V4丙): 有嚴格鍵者皆以同一訊息拒絕(downloadData、saveData、syncData於最前; getCode經市場之專屬嚴格鍵), 不連網、不建夾; 市場無嚴格鍵者getCode視為未給', async function() {
+        //使用者2026-11-30裁示丙(dspec V4)、原則4
         let d = createDwdata(fx.market)
         let MSG = 'invalid opt: must be a readable object'
         let p = Proxy.revocable({}, {})
@@ -135,6 +135,16 @@ describe('api-entrances', function() {
             //opt之判定先於一般參數
             assert.strictEqual((await rejected(d.downloadData('BAD', 'x', 'y', opt))).message, MSG)
             assert.throws(() => d.syncData('', 'BAD', opt), (err) => err.message === MSG)
+            assert.strictEqual((await rejected(d.saveData('', 'BAD', opt))).message, MSG)
+            //市場無專屬之嚴格鍵(通用之Yahoo代號規則): getCode不讀嚴格鍵, opt視為未給; 其餘三入口仍拒
+            let y = WDwdataYahoo()
+            assert.strictEqual(y.getCode('aapl', opt), 'AAPL')
+            assert.throws(() => y.syncData('e3', 'AAPL', opt), (err) => err.message === MSG)
+            assert.strictEqual((await rejected(y.downloadData('AAPL', '2020-01-02', '2020-01-03', opt))).message, MSG)
+            //其次序: 三入口於最前拒(市場不讀嚴格鍵時, 亦先於name與timeStart之檢測)
+            assert.strictEqual((await rejected(y.downloadData('AAPL', 'x', 'y', opt))).message, MSG)
+            assert.throws(() => y.syncData('', 'AAPL', opt), (err) => err.message === MSG)
+            assert.strictEqual((await rejected(y.saveData('', 'AAPL', opt))).message, MSG)
         }
         //undefined與null視為未給
         for (let opt of [undefined, null]) {

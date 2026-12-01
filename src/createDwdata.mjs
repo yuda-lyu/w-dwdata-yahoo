@@ -1,5 +1,7 @@
 import path from 'path'
-import { snapOpt, snapReader, makeView } from './opts.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import { rejectOpt, makeView } from './opts.mjs'
 import { toYahooSymbol } from './yahooSymbol.mjs'
 import { checkName, fileNameOf } from './checkPaths.mjs'
 import { DOWNLOAD_KEYS, checkTimes, readDownloadStrict, readDownloadRun, downloadDataDetail } from './downloadData.mjs'
@@ -15,7 +17,7 @@ let RE_PKG = /^[a-z0-9][a-z0-9-]{0,48}$/
 
 
 /**
- * 檢測市場描述並取其快照(內部使用；工廠同步拋錯)。market須為可讀之一般物件(原型為Object.prototype或null)，pkg、optKeys、normalizeSymbol各為自有之資料屬性(不讀繼承鍵；讀取拋錯、存取器、已撤銷之Proxy皆拋'invalid market: must be a readable object')，各讀一次後凍結。
+ * 檢測市場描述並取其快照(內部使用；工廠同步拋錯)。market須為一般物件(wsemi之isPlainObj：原型為Object.prototype或null，含他realm之原生Object原型；判型即拋錯之已撤銷之Proxy亦拒)，pkg、optKeys、normalizeSymbol各為自有之資料屬性(不讀繼承鍵；讀取拋錯、存取器、已撤銷之Proxy皆拋'invalid market: must be a readable object')，各讀一次後凍結。
  * pkg須為/^[a-z0-9][a-z0-9-]{0,48}$/；optKeys(可省略，即[])須為非空字串之陣列(讀一次之副本)；normalizeSymbol須為函數。
  *
  * @function checkMarket
@@ -23,17 +25,7 @@ let RE_PKG = /^[a-z0-9][a-z0-9-]{0,48}$/
  * @returns {Object} 回傳凍結之物件 { pkg, optKeys, normalizeSymbol }
  */
 let checkMarket = (market) => {
-    let ok = false
-    try {
-        if (typeof market === 'object' && market !== null) {
-            let p = Object.getPrototypeOf(market)
-            ok = p === Object.prototype || p === null
-        }
-    }
-    catch (err) {
-        ok = false
-    }
-    if (!ok) {
+    if (!isPlainObj(market)) {
         throw new Error(MSG_MARKET)
     }
     let own = (k) => {
@@ -114,14 +106,20 @@ let keysOf = (m, base) => {
 }
 
 
-//codeOf, 經市場描述轉換代號(normalizeSymbol經視圖讀同一份快照)
-let codeOf = (m, symbol, snap, fn) => {
-    return normalizeCode(m, symbol, makeView(`${m.pkg} ${fn}`, snap, m.optKeys))
+//readerOf, 入口之讀取函數(wsemi之getOptReader; keys之各鍵於入口預讀為快照)
+let readerOf = (m, fn, opt, base) => {
+    return getOptReader(`${m.pkg} ${fn}`, opt, { keys: keysOf(m, base) })
+}
+
+
+//codeOf, 經市場描述轉換代號(normalizeSymbol經視圖讀同一個讀取函數)
+let codeOf = (m, symbol, rd) => {
+    return normalizeCode(m, symbol, makeView(rd, m.optKeys))
 }
 
 
 /**
- * getCode之檢測與轉換(內部使用)：opt本身 → 代號(含市場專屬之鍵)。
+ * getCode之檢測與轉換(內部使用)：代號(含市場專屬之鍵)。核心無嚴格鍵，故opt非一般物件或不可讀時依V4丙視為未給(不拒)；市場描述以view.strict讀其專屬鍵時，即經rd.strict拒'invalid opt: must be a readable object'。
  *
  * @function readCode
  * @param {Object} m - checkMarket之回傳
@@ -130,13 +128,13 @@ let codeOf = (m, symbol, snap, fn) => {
  * @returns {String} 回傳資料來源所用之代號
  */
 let readCode = (m, symbol, opt) => {
-    let snap = snapOpt(opt, keysOf(m, ['debug', 'funLog']))
-    return codeOf(m, symbol, snap, 'getCode')
+    let rd = readerOf(m, 'getCode', opt, ['debug', 'funLog'])
+    return codeOf(m, symbol, rd)
 }
 
 
 /**
- * downloadData之檢測與快照(內部使用；無效即拋)：opt本身 → 代號(含市場專屬之鍵) → timeStart、timeEnd → 嚴格鍵(endpoint、useEvents、useOpenBar) → 執行參數。
+ * downloadData之檢測與快照(內部使用；無效即拋)：opt本身(非一般物件或不可讀即拒) → 代號(含市場專屬之鍵) → timeStart、timeEnd → 嚴格鍵(endpoint、useEvents、useOpenBar) → 執行參數。
  *
  * @function readDownload
  * @param {Object} m - checkMarket之回傳
@@ -147,17 +145,18 @@ let readCode = (m, symbol, opt) => {
  * @returns {Object} 回傳凍結之設定 { code, timeStart, timeEnd, endpoint, useEvents, useOpenBar, userAgent, useShowLog, fo, onTrace }
  */
 let readDownload = (m, symbol, timeStart, timeEnd, opt) => {
-    let snap = snapOpt(opt, keysOf(m, DOWNLOAD_KEYS))
-    let code = codeOf(m, symbol, snap, 'downloadData')
+    let rd = readerOf(m, 'downloadData', opt, DOWNLOAD_KEYS)
+    rejectOpt(rd)
+    let code = codeOf(m, symbol, rd)
     checkTimes(timeStart, timeEnd)
-    let st = readDownloadStrict(snap)
-    let run = readDownloadRun(snapReader(`${m.pkg} downloadData`, snap), snap)
+    let st = readDownloadStrict(rd)
+    let run = readDownloadRun(rd)
     return Object.freeze({ code, timeStart, timeEnd, ...st, ...run })
 }
 
 
 /**
- * saveData與syncData之檢測與快照(內部使用；無效即拋)：opt本身 → name → 代號(含市場專屬之鍵) → 嚴格鍵(endpoint、useEvents、useOpenBar、dayStart、fdData) → 執行參數(syncData另有timeSyncInterval)；檔案之路徑於此時即轉為絕對路徑。
+ * saveData與syncData之檢測與快照(內部使用；無效即拋)：opt本身(非一般物件或不可讀即拒) → name → 代號(含市場專屬之鍵) → 嚴格鍵(endpoint、useEvents、useOpenBar、dayStart、fdData) → 執行參數(syncData另有timeSyncInterval)；檔案之路徑於此時即轉為絕對路徑。
  *
  * @function readSave
  * @param {Object} m - checkMarket之回傳
@@ -168,13 +167,13 @@ let readDownload = (m, symbol, timeStart, timeEnd, opt) => {
  * @returns {Object} 回傳凍結之設定 { name, code, endpoint, useEvents, useOpenBar, dayStart, fp, userAgent, useShowLog, fo, onTrace, timeSyncInterval }
  */
 let readSave = (m, fn, name, symbol, opt) => {
-    let snap = snapOpt(opt, keysOf(m, fn === 'syncData' ? SYNC_KEYS : SAVE_KEYS))
+    let rd = readerOf(m, fn, opt, fn === 'syncData' ? SYNC_KEYS : SAVE_KEYS)
+    rejectOpt(rd)
     checkName(name)
-    let code = codeOf(m, symbol, snap, fn)
-    let st = readDownloadStrict(snap)
-    let ss = readSaveStrict(snap)
-    let rd = snapReader(`${m.pkg} ${fn}`, snap)
-    let run = readDownloadRun(rd, snap)
+    let code = codeOf(m, symbol, rd)
+    let st = readDownloadStrict(rd)
+    let ss = readSaveStrict(rd)
+    let run = readDownloadRun(rd)
     let fp = path.resolve(ss.fdData, name, fileNameOf(code))
     let s = { name, code, ...st, dayStart: ss.dayStart, fp, ...run }
     if (fn === 'syncData') {
@@ -187,7 +186,7 @@ let readSave = (m, fn, name, symbol, opt) => {
 /**
  * 依市場描述建立下載、存檔、同步與取代號之函數(工廠；市場描述無效時同步拋錯)。
  * 市場描述 market 為 { pkg, optKeys, normalizeSymbol }：pkg為套件名(警告訊息之前綴)；optKeys為市場專屬之opt鍵名陣列(可省略)；normalizeSymbol(symbol, view)把使用者給之代號轉為資料來源所用之代號(格式不合時自拋Error，訊息固定且不帶值)，view.rd與view.strict讀同一份opt之快照(只能讀optKeys所列之鍵)。核心另驗其回傳須合通用之Yahoo代號規則且已大寫。
- * 回傳之四個函數皆於最前檢測opt本身：undefined與null視為未給；其餘須為可讀之一般物件，否則拋(或reject)'invalid opt: must be a readable object'。其後把用到之各鍵各讀一次存為快照，之後只讀快照。
+ * opt(V4丙)：undefined與null視為未給；opt以wsemi之getOptReader讀取(只讀一般物件之自有屬性，用到之各鍵於入口各讀一次存為快照，之後只讀快照)。downloadData、saveData、syncData有決定下載來源、資料口徑或寫入目標之嚴格鍵，於最前拒非一般物件或不可讀之opt(拋或reject'invalid opt: must be a readable object')；getCode之核心無嚴格鍵，此時視為未給(市場描述以view.strict讀其專屬鍵者亦拒)。
  *
  * @function createDwdata
  * @param {Object} market - 市場描述
@@ -269,11 +268,11 @@ let createDwdata = (market) => {
      *
      * @async
      * @function saveData
-     * @param {String} name - 資料名稱分類(資料夾名)，須可作為單一資料夾名稱(wsemi之isFileName之Windows嚴格規則：非空、不含路徑分隔字元、冒號與Windows不允許之字元，不為'.'與'..'，不為保留裝置名如CON、NUL，尾端不為點或空白)，例如 'sp100'；無效即拒
+     * @param {String} name - 資料名稱分類(資料夾名)，須可作為單一資料夾名稱(wsemi之chkPath之segment規則，即isFileName之Windows嚴格規則：非空、不含NUL、路徑分隔字元、冒號與Windows不允許之字元，不為'.'與'..'，不為保留裝置名如CON、NUL，尾端不為點或空白)，例如 'sp100'；無效即拒(訊息同chkPath)
      * @param {String} symbol - 代號(格式依市場，見getCode)
      * @param {Object} [opt={}] - 可選設定參數，須為一般物件(undefined與null視為未給)
      * @param {String} [opt.dayStart='1900-01-01'] - 起日，格式為'YYYY-MM-DD'；給了而無效即拒；預設即來源可回應之最早日(下載全部歷史)
-     * @param {String} [opt.fdData='./data'] - 儲存之根資料夾路徑(非空字串、不含NUL)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
+     * @param {String} [opt.fdData='./data'] - 儲存之根資料夾路徑(非空字串、不含NUL，判定同wsemi之chkPath)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
      * 其餘選項同downloadData(endpoint、useOpenBar、userAgent、retryTimes、timeRetry、timeRetryMax、timeRequest、timeInterval、useShowLog、onTrace；useEvents不影響存檔，檔案恆含事件)，另依市場有其他選項。
      * @returns {Promise} 回傳Promise，resolve回傳物件 { status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }：status為'saved'(已寫檔)、'nodata'(無資料，未寫檔)或'failed'(請求或寫檔失敗，未寫檔或寫檔失敗)；kind見requestChart(另有'saveError')；halted為true時批次呼叫者應停止後續請求(429或403用盡重試)；fp為檔案之絕對路徑；n為日線列數，first與last為首末列之日期'YYYY-MM-DD'(無則為null)，nDividends與nSplits為事件筆數；參數無效時reject
      */

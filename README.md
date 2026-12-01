@@ -58,7 +58,7 @@ test()
 - `WDwdataYahoo()`(預設匯出)：以**通用之 Yahoo 代號規則**建立 `{ downloadData, saveData, syncData, getCode }`，可單獨使用。
 - `createDwdata(market)`：以自訂之市場描述建立同樣之四個函數，以深層路徑引用：`import createDwdata from 'w-dwdata-yahoo/src/createDwdata.mjs'`。
 
-市場描述 `market` 為一般物件(各鍵為自有之資料屬性，於工廠內各讀一次後凍結；不讀繼承鍵；存取器、讀取拋錯、已撤銷之 Proxy 皆拒)：
+市場描述 `market` 為一般物件(判定同 wsemi `isPlainObj`；各鍵為自有之資料屬性，於工廠內各讀一次後凍結；不讀繼承鍵；存取器、讀取拋錯、已撤銷之 Proxy 皆拒 `invalid market: must be a readable object`)：
 
 | 鍵 | 規則 | 無效時(工廠同步拋錯) |
 |---|---|---|
@@ -66,7 +66,7 @@ test()
 | `optKeys` | 市場專屬之 opt 鍵名陣列(可省略，即 `[]`)，核心一併納入 opt 之快照 | `invalid market.optKeys: must be an array of non-empty strings` |
 | `normalizeSymbol(symbol, view)` | 把使用者給之代號轉為資料來源所用之代號；同步、不帶接收者呼叫；格式不合時自拋 `Error`(訊息固定、不帶值) | `invalid market.normalizeSymbol: must be a function` |
 
-- `view.rd(key, def, check, desc, defDesc)`(同 wsemi `getOptReader` 之讀取函數；執行參數：無效改用預設)與 `view.strict(key, def, check, desc)`(決定資料口徑：未給用預設，讀取拋錯或給了而無效即拋 `invalid opt.<key>: must be <desc>`)讀同一份 opt 之快照；只能讀 `optKeys` 所列之鍵，讀其他鍵即拋 `invalid market.optKeys: must include every key read by normalizeSymbol`。
+- `view.rd(key, def, check, desc, defDesc)`(wsemi `getOptReader` 之讀取函數，另有 `view.rd.int`、`view.rd.read`、`view.rd.status`、`view.rd.opt`、`view.rd.debug`、`view.rd.funLog`；執行參數：無效或讀取拋錯改用預設)與 `view.strict(key, def, check, desc)`(即 `rd.strict`；決定資料口徑：未給用預設，讀取拋錯或給了而無效即拋 `invalid opt.<key>: must be <desc>`，`opt` 非一般物件或不可讀即拋 `invalid opt: must be a readable object`)讀入口之同一份 opt 之快照；只能讀 `optKeys` 所列之鍵，讀其他鍵即拋 `invalid market.optKeys: must include every key read by normalizeSymbol`。
 - `normalizeSymbol` 拋 `Error` 者原樣拋出；拋非 `Error` 之值者改拋 `invalid symbol: must be a valid symbol`。
 - 回傳另驗：須為原始字串、合通用之 Yahoo 代號規則且已大寫(冪等)，否則拋 `invalid market.normalizeSymbol: must return a normalized Yahoo symbol`(市場描述之錯不靜默送出或寫成檔名)。
 - 市場套件之 dist 內嵌本核心；本核心之修正須待市場套件重建發布，才到達以其 `main`(dist)引用者。
@@ -137,7 +137,7 @@ test()
 
 ## Options
 
-四入口皆於最前檢測 `opt` 本身：`undefined`、`null` 視為未給；其餘須為可讀之一般物件，否則拒絕 `invalid opt: must be a readable object`(陣列、函數、類別實例、已撤銷之 Proxy 等)。其後把用到之各鍵(只讀自有屬性)各讀一次存為快照，之後只讀快照(不改寫呼叫端之 `opt`)。
+`opt` 以 wsemi `getOptReader` 讀取：`undefined`、`null` 視為未給；只讀一般物件(原型為 `Object.prototype` 或 `null`)之自有屬性，各入口把用到之各鍵於呼叫(`syncData` 為建立)時各讀一次存為快照，之後只讀快照(不改寫呼叫端之 `opt`；Proxy 只經其 `getOwnPropertyDescriptor`)。`opt` 給了而非一般物件(陣列、函數、類別實例等)或不可讀(已撤銷之 Proxy 等)時：`downloadData`、`saveData`、`syncData` 有下表「拒」之選項，於最前拒絕 `invalid opt: must be a readable object`；`getCode` 不讀這些選項，視為未給(市場套件之專屬選項為「拒」者亦拒)。
 
 | 選項 | 預設 | 適用 | 意義 | 給了而無效(或讀取拋錯) |
 |---|---|---|---|---|
@@ -145,7 +145,7 @@ test()
 | `useEvents` | false | 全部 | 是否回傳 `{ rows, dividends, splits }`(`saveData` 之檔恆含事件) | **拒** `invalid opt.useEvents: must be a boolean` |
 | `useOpenBar` | false | 全部 | 是否保留尚未收盤之當日列 | **拒** |
 | `dayStart` | `'1900-01-01'` | `saveData`、`syncData` | 下載之起日(預設即全部歷史) | **拒** `invalid opt.dayStart: must be a date string YYYY-MM-DD` |
-| `fdData` | `'./data'` | `saveData`、`syncData` | 儲存之根資料夾(非空字串、不含 NUL)；於呼叫(`syncData` 為建立)時即轉為絕對路徑 | **拒** `invalid opt.fdData: must be a non-empty string without NUL characters` |
+| `fdData` | `'./data'` | `saveData`、`syncData` | 儲存之根資料夾(非空字串、不含 NUL；判定與訊息同 wsemi `chkPath`)；於呼叫(`syncData` 為建立)時即轉為絕對路徑 | **拒** `invalid opt.fdData: must be a non-empty string`(非字串、空字串、讀取拋錯)、`invalid opt.fdData: must not contain a NUL character` |
 | `userAgent` | `'Mozilla/5.0'` | 全部 | 請求之 User-Agent | 改用預設 |
 | `retryTimes`、`timeRetry`、`timeRetryMax`、`timeRequest`、`timeInterval` | 3、1000、60000、30000、700 | 全部 | 見上節 | 改用預設 |
 | `timeSyncInterval` | 21600000 | `syncData` | 同步間隔(毫秒，正整數) | 改用預設 |
@@ -161,8 +161,8 @@ test()
 
 `saveData(name, symbol, opt)`：存成 `<fdData>/<name>/<檔名>`，檔名為 `<代號>.json`(代號為來源所用之代號，如 `AAPL`、`BRK-B`、`^GSPC`)；**代號之第一段為 Windows 保留裝置名者**(`CON`、`PRN`、`AUX`、`NUL`、`COM0` ~ `COM9`、`LPT0` ~ `LPT9` 等，含 `CON.DE`)**加前綴 `_`**(`_CON.json`、`_CON.DE.json`)，回傳之 `fp` 為實際之路徑，檔內之 `code` 仍為代號本身。
 
-- `name` 須可作為單一資料夾名稱(非空、不含路徑分隔字元與冒號、不為 `.`、`..`、不含控制字元與 `<>:"|?*`、尾端不為點或空白、不為保留裝置名)，無效即拒 `invalid name: must be a single folder name (...)`。
-- 只有下載成功且有日線時才寫檔(原子寫入：中途中止時仍為原內容或完整新內容)；**無資料不寫檔、不覆蓋既有檔**；請求失敗不寫檔、不覆蓋既有檔；寫檔失敗以 `console.log` 印出(`status: 'failed'`、`kind: 'saveError'`)。
+- `name` 須可作為單一資料夾名稱(wsemi `chkPath(name, 'name', { segment: true })`：非空字串、不含 NUL、不含路徑分隔字元與冒號、不為 `.`、`..`、不含控制字元與 `<>:"|?*`、尾端不為點或空白、不為保留裝置名)，無效即拒，訊息依層：`invalid name: must be a non-empty string`、`invalid name: must not contain a NUL character`、`invalid name: must be a single file or folder name (...)`。
+- 只有下載成功且有日線時才寫檔(wsemi `fsWriteTextAtomic` 原子寫入：中途中止時仍為原內容或完整新內容)；**無資料不寫檔、不覆蓋既有檔**；請求失敗不寫檔、不覆蓋既有檔；寫檔失敗(含目標已是資料夾或連結，不經連結寫入)以 `console.log` 印出(`status: 'failed'`、`kind: 'saveError'`)。
 - 檔案(JSON，各列各佔一行)：`{ v: 1, code, currency, exchangeTimezoneName, gmtoffset, dayStart, dayEnd, fetchedAt, rows, dividends, splits }`。
 - 回傳 `{ status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }`：`status` 為 `'saved'`、`'nodata'` 或 `'failed'`。批次下載時，見 `halted` 為 `true` 即應停止。
 - 同一檔之並行寫入(兩個呼叫同時存同一代號)之先後由使用端避免。
