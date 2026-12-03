@@ -8,7 +8,7 @@ import { YAHOO_MARKET } from '../src/yahooSymbol.mjs'
 import createDwdata, { checkMarket, readSave } from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
 import createFakeServer from './tools/fakeServer.mjs'
-import { addDays, tsLocal, makeResult, body, bodyErr } from './tools/chartData.mjs'
+import { tsLocal, makeResult, body, bodyErr } from './tools/chartData.mjs'
 
 
 //規格: sgud/rule/rulebook.md 之 W12(存檔: 每個標的一個檔、每次整檔原子覆寫、還原價回溯改變之處置、無資料與失敗不覆蓋)、W9(選項之檢測)、W15(快照與絕對路徑)、W20(檔名對應)
@@ -340,7 +340,7 @@ describe('api-saveData', function() {
     })
 
     it('S12 檔內之日線與downloadData相同(同一份來源), 各列之日期嚴格遞增', async function() {
-        let r0 = evResult(20, { start: addDays('2020-01-02', 0) })
+        let r0 = evResult(20, { start: '2020-01-02' })
         server.push(ok200(r0))
         await saveData('s12', fx.symbol, o())
         let rows = readJson(fpOf('s12')).rows
@@ -389,6 +389,112 @@ describe('api-saveData', function() {
         assert.ok(path.isAbsolute(res.fp))
         assert.ok(fs.existsSync(res.fp))
         assert.deepStrictEqual(fs.readdirSync(other), [])
+    })
+
+    it('S15 請求之迄日為UTC之明日: 跨月、跨年、閏年之2月、UTC之日界; 與執行環境之時區無關', async function() {
+        //W12: 每次呼叫皆下載自dayStart至UTC之明日; 請求之period2為明日再後2天
+        let cases = [ //[現在之時刻, UTC之明日]
+            ['2026-01-31T12:00:00.000Z', '2026-02-01'], //跨月
+            ['2026-04-30T00:00:00.000Z', '2026-05-01'], //30日之月
+            ['2027-02-28T12:00:00.000Z', '2027-03-01'], //平年
+            ['2028-02-28T12:00:00.000Z', '2028-02-29'], //閏年
+            ['2028-02-29T12:00:00.000Z', '2028-03-01'],
+            ['2100-02-28T12:00:00.000Z', '2100-03-01'], //世紀之平年
+            ['2000-02-28T12:00:00.000Z', '2000-02-29'], //400年之閏年
+            ['2026-12-31T23:59:59.999Z', '2027-01-01'], //跨年, UTC日界前之最後1毫秒
+            ['2027-01-01T00:00:00.000Z', '2027-01-02'], //UTC日界起
+            ['2026-03-08T00:00:00.000Z', '2026-03-09'], //美東夏令起始日之前一晚(以本機曆法加日者於此差一日)
+            ['2026-11-01T00:00:00.000Z', '2026-11-02'], //美東夏令結束日之前一晚
+        ]
+        let zones = [ //[時區, 2026-01-01之getTimezoneOffset, 2026-07-01之getTimezoneOffset]
+            ['Pacific/Kiritimati', -840, -840],
+            ['Pacific/Pago_Pago', 660, 660],
+            ['America/New_York', 300, 240],
+            ['UTC', 0, 0],
+        ]
+        let tzName0 = Intl.DateTimeFormat().resolvedOptions().timeZone
+        let tzEnv0 = process.env.TZ
+        try {
+            for (let [tz, offJan, offJul] of zones) {
+                process.env.TZ = tz
+                //前提: 時區確已切換(否則本案分不出誤用本機時間之實作)
+                assert.deepStrictEqual([new Date(Date.parse('2026-01-01T00:00:00Z')).getTimezoneOffset(), new Date(Date.parse('2026-07-01T00:00:00Z')).getTimezoneOffset()], [offJan, offJul], tz)
+                for (let [iso, tomorrow] of cases) {
+                    let t = Date.parse(iso)
+                    timers.now = () => t
+                    server.reset()
+                    server.push(ok200(makeResult(3, { start: '1999-01-04' }))) //各案之現在皆晚於1999年: 列皆在期間內
+                    let res = await saveData('s15', fx.symbol, o())
+                    assert.strictEqual(res.status, 'saved', `${tz} ${iso}`)
+                    let j = readJson(fpOf('s15'))
+                    assert.deepStrictEqual([j.dayStart, j.dayEnd, j.fetchedAt], ['1900-01-01', tomorrow, iso], `${tz} ${iso}`)
+                    let p2 = Date.parse(`${tomorrow}T00:00:00Z`) / 1000 + 2 * 86400
+                    assert.ok(server.reqs()[0].url.includes(`period2=${p2}&`), `${tz} ${iso} ${server.reqs()[0].url}`)
+                }
+            }
+        }
+        finally {
+            //還原: 刪除TZ不會使Date回到原時區, 須先設回原時區名; 原本有值者設回原字串
+            process.env.TZ = tzEnv0 === undefined ? tzName0 : tzEnv0
+            if (tzEnv0 === undefined) {
+                delete process.env.TZ
+            }
+        }
+    })
+
+    it('S16 迄日與起日之邊界: 起日為今日、明日(起訖相同)、明日之後; 現在之今日為9999-12-31或超出0000~9999年時迄日取起日; 年份0000~0099不對映為19xx', async function() {
+        //W12: 起日晚於UTC之明日者迄日取起日; 來源之列(15、16、17日)只寫期間內者
+        timers.now = () => Date.parse('2026-06-15T12:00:00Z') //明日2026-06-16
+        let bounds = [ //[dayStart, dayEnd, 寫入之首列日, 末列日]
+            ['2026-06-15', '2026-06-16', '2026-06-15', '2026-06-16'],
+            ['2026-06-16', '2026-06-16', '2026-06-16', '2026-06-16'], //起訖相同
+            ['2026-06-17', '2026-06-17', '2026-06-17', '2026-06-17'],
+        ]
+        for (let [dayStart, dayEnd, first, last] of bounds) {
+            server.reset()
+            server.push(ok200(makeResult(3, { start: '2026-06-15' })))
+            let res = await saveData('s16', fx.symbol, o({ dayStart }))
+            assert.deepStrictEqual([res.status, res.first, res.last, server.reqs().length], ['saved', first, last, 1], dayStart)
+            assert.strictEqual(readJson(fpOf('s16')).dayEnd, dayEnd, dayStart)
+            let p1 = Date.parse(`${dayStart}T00:00:00Z`) / 1000 - 86400
+            let p2 = Date.parse(`${dayEnd}T00:00:00Z`) / 1000 + 2 * 86400
+            assert.ok(server.reqs()[0].url.includes(`period1=${p1}&period2=${p2}&`), `${dayStart} ${server.reqs()[0].url}`)
+        }
+        //迄日與檔頭之fetchedAt取自呼叫開始時之同一時刻(其後時鐘跨過UTC午夜亦然)
+        let nCall = 0
+        timers.now = () => Date.parse(nCall++ === 0 ? '2026-06-15T23:59:59.999Z' : '2026-06-16T00:00:00.000Z')
+        server.reset()
+        server.push(ok200(makeResult(3, { start: '2026-06-15' })))
+        await saveData('s16t', fx.symbol, o())
+        let jt = readJson(fpOf('s16t'))
+        assert.deepStrictEqual([jt.dayEnd, jt.fetchedAt], ['2026-06-16', '2026-06-15T23:59:59.999Z'])
+        //日字串之上限: 明日為9999-12-31時照取(period2夾在來源可回應之最晚)
+        timers.now = () => Date.parse('9999-12-30T23:59:59.999Z')
+        server.reset()
+        server.push({ status: 400, body: bodyErr('Bad Request', 'Data doesn\'t exist for startDate = 1, endDate = 2') })
+        await saveData('s16m', fx.symbol, o({ dayStart: '2020-01-05' }))
+        assert.strictEqual(server.reqs().length, 1)
+        assert.ok(server.reqs()[0].url.includes('&period2=9999999999&'), server.reqs()[0].url)
+        //明日不存在(日字串只到9999-12-31): 迄日取起日, 請求仍送出(不因迄日無法表示而不下載)
+        for (let iso of ['9999-12-31T12:00:00.000Z', '+010000-01-01T00:00:00.000Z', '-000001-06-15T00:00:00.000Z']) {
+            timers.now = () => Date.parse(iso)
+            server.reset()
+            server.push({ status: 400, body: bodyErr('Bad Request', 'Data doesn\'t exist for startDate = 1, endDate = 2') })
+            let res = await saveData('s16x', fx.symbol, o({ dayStart: '2020-01-05' }))
+            assert.deepStrictEqual([res.status, server.reqs().length], ['nodata', 1], iso)
+            let p1 = Date.parse('2020-01-05T00:00:00Z') / 1000 - 86400
+            let p2 = Date.parse('2020-01-05T00:00:00Z') / 1000 + 2 * 86400
+            assert.ok(server.reqs()[0].url.includes(`period1=${p1}&period2=${p2}&`), `${iso} ${server.reqs()[0].url}`)
+        }
+        //年份0000~0099: 明日仍在同一世紀(以useShowLog之訊息觀察迄日; 此時請求之期間在來源可回應範圍外, 不送出請求)
+        for (let [iso, tomorrow] of [['0000-02-28T12:00:00.000Z', '0000-02-29'], ['0050-12-31T12:00:00.000Z', '0051-01-01'], ['0099-12-31T12:00:00.000Z', '0100-01-01']]) {
+            timers.now = () => Date.parse(iso)
+            server.reset()
+            let { r, ls } = await captureLog(() => saveData('s16y', fx.symbol, o({ dayStart: '0000-01-01', useShowLog: true })))
+            assert.strictEqual(r.status, 'nodata', iso)
+            assert.strictEqual(server.reqs().length, 0, iso)
+            assert.ok(ls.includes(`get s16y ${fx.code} [0000-01-01] -> [${tomorrow}] downloading...`), `${iso} ${JSON.stringify(ls)}`)
+        }
     })
 
 })

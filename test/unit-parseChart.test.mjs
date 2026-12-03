@@ -1,6 +1,7 @@
 import assert from 'assert'
+import addDay from 'wsemi/src/addDay.mjs'
 import fx from './tools/fixture.mjs'
-import { addDays, tsLocal, bar, makeResult } from './tools/chartData.mjs'
+import { tsLocal, bar, makeResult } from './tools/chartData.mjs'
 import { toLocalDay, parseChart } from '../src/parseChart.mjs'
 
 
@@ -60,7 +61,7 @@ describe('unit-parseChart', function() {
             let b = bar(k)
             let row = r.rows[k]
             assert.deepStrictEqual(Object.keys(row), KEYS)
-            assert.strictEqual(row.time, `${addDays('2020-01-02', k)}T00:00:00`)
+            assert.strictEqual(row.time, `${addDay('2020-01-02', k)}T00:00:00`)
             assert.strictEqual(row.Open, b.o)
             assert.strictEqual(row.High, b.h)
             assert.strictEqual(row.Low, b.l)
@@ -92,7 +93,7 @@ describe('unit-parseChart', function() {
         setAt(r0, 'volume', 8, -0) //負零與負值以+0計
         setAt(r0, 'volume', 9, -5)
         let r = parseChart(r0, RANGE)
-        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), [0, 6, 7, 8, 9].map((k) => addDays('2020-01-02', k)))
+        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), [0, 6, 7, 8, 9].map((k) => addDay('2020-01-02', k)))
         assert.strictEqual(r.stats.invalid, 5)
         assert.strictEqual(r.rows[1].Volumn, 0)
         assert.strictEqual(r.rows[2].Volumn, bar(7).v)
@@ -113,7 +114,7 @@ describe('unit-parseChart', function() {
         setAt(r0, 'high', 8, Infinity)
         setAt(r0, 'adj', 9, -Infinity)
         let r = parseChart(r0, RANGE)
-        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), [0, 10].map((k) => addDays('2020-01-02', k)))
+        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), [0, 10].map((k) => addDay('2020-01-02', k)))
         assert.strictEqual(r.stats.invalid, 9)
         chkStats(r.stats)
     })
@@ -128,7 +129,7 @@ describe('unit-parseChart', function() {
         setAt(r0, 'adj', 3, 70.07)
         setAt(r0, 'volume', 3, 0)
         let r = parseChart(r0, RANGE)
-        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), [0, 1, 3, 4].map((k) => addDays('2020-01-02', k)))
+        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), [0, 1, 3, 4].map((k) => addDay('2020-01-02', k)))
         let flat = r.rows[2]
         assert.deepStrictEqual([flat.Open, flat.High, flat.Low, flat.Close, flat.Volumn], [77.7, 77.7, 77.7, 77.7, 0])
         assert.ok(near(flat.OpenAdj, 70.07) && near(flat.HighAdj, 70.07) && near(flat.LowAdj, 70.07))

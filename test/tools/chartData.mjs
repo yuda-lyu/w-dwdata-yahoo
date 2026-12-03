@@ -1,3 +1,4 @@
+import addDay from 'wsemi/src/addDay.mjs'
 import fx from './fixture.mjs'
 
 
@@ -8,11 +9,6 @@ import fx from './fixture.mjs'
 //TZ, 預設之時區參數
 let TZ = { gmtoffset: fx.gmtoffset, openHm: fx.openHm, crossHm: fx.crossHm }
 
-
-//addDays, 日期字串加n天
-let addDays = (day, n) => {
-    return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400 * 1000).toISOString().slice(0, 10)
-}
 
 //tsLocal, 當地某日某時分之epoch秒(依tz之gmtoffset)
 let tsLocal = (day, hm, tz = TZ) => {
@@ -50,7 +46,11 @@ let makeResult = (n, opt = {}) => {
     }
     for (let k = 0; k < n; k++) {
         let b = bar(i0 + k)
-        r.timestamp.push(tsLocal(addDays(start, k), tz.openHm, tz))
+        let day = addDay(start, k)
+        if (day === '') { //start非有效日或超出9999年: 夾具本身有誤, 直接拋出(免得產出NaN之時間戳而測試假綠)
+            throw new Error(`invalid fixture start: ${start} + ${k}`)
+        }
+        r.timestamp.push(tsLocal(day, tz.openHm, tz))
         r.indicators.quote[0].open.push(b.o)
         r.indicators.quote[0].high.push(b.h)
         r.indicators.quote[0].low.push(b.l)
@@ -72,4 +72,4 @@ let bodyErr = (code, description) => {
 }
 
 
-export { TZ, addDays, tsLocal, bar, makeResult, body, bodyErr }
+export { TZ, tsLocal, bar, makeResult, body, bodyErr }

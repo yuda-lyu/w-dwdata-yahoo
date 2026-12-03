@@ -1,3 +1,4 @@
+import addDay from 'wsemi/src/addDay.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 import isday from 'wsemi/src/isday.mjs'
 import timers from './timers.mjs'
@@ -69,8 +70,8 @@ let saveWithSettings = async (s) => {
 
     //timeEnd, UTC之明日(涵蓋當地時區領先UTC之今日; 其後無資料, 多要無妨)
     let tReq = timers.now()
-    let timeEnd = new Date(tReq + 86400 * 1000).toISOString().slice(0, 10)
-    if (dayStart > timeEnd) {
+    let timeEnd = addDay(new Date(tReq).toISOString().slice(0, 10), 1)
+    if (dayStart > timeEnd) { //addDay回''(UTC之今日為9999-12-31, 或時鐘超出0000~9999年)時亦取起日: ''小於任何日字串
         timeEnd = dayStart
     }
 

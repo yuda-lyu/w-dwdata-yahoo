@@ -1,6 +1,7 @@
 import get from 'lodash-es/get.js'
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
+import istime from 'wsemi/src/istime.mjs'
 import getTrace from 'wsemi/src/getTrace.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import timers from './timers.mjs'
@@ -194,9 +195,10 @@ let requestOnce = async (url, userAgent, timeRequest) => {
 }
 
 
-//RE_RA_DATE, Retry-After之IMF-fixdate(如'Thu, 01 Jan 2015 00:00:00 GMT'); RE_RA_INT, 非負整數秒(皆為sticky, 自指定位置比對)
-let RE_RA_DATE = /[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT/y
+//RE_RA_DATE, Retry-After之IMF-fixdate(如'Thu, 01 Jan 2015 00:00:00 GMT'; 擷取日、月名、年、時、分、秒); RE_RA_INT, 非負整數秒(皆為sticky, 自指定位置比對)
+let RE_RA_DATE = /[A-Za-z]{3}, (\d{2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT/y
 let RE_RA_INT = /\d+/y
+let MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 
 //isOws, HTTP之選擇性空白(空格與tab)
@@ -205,8 +207,18 @@ let isOws = (c) => {
 }
 
 
+//toDateMs, IMF-fixdate之比對結果(UTC)轉為毫秒; 日期不存在(如2月30日)、時分超出範圍、秒超過60、月名不合者為null. 日期與時分以wsemi之istime驗(istime不收秒60, 故以秒00驗, 閏秒另加). 不以Date.parse解析原文: 其寬鬆解析把年份0000~0099當成1950~2049年、不存在之日期順延
+let toDateMs = ([, d, mon, y, hh, mm, ss]) => {
+    let t = `${y}-${String(MONTHS.indexOf(mon) + 1).padStart(2, '0')}-${d}T${hh}:${mm}:00`
+    if (Number(ss) > 60 || !istime(t)) {
+        return null
+    }
+    return Date.parse(`${t}Z`) + Number(ss) * 1000
+}
+
+
 /**
- * Retry-After標頭轉為毫秒(內部使用)：各項為非負整數秒或IMF-fixdate格式之HTTP日期(Date.parse對字串很寬鬆，如'-5'會被當成年份，故先驗格式)；多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項時為null。過去之日期為0。
+ * Retry-After標頭轉為毫秒(內部使用)：各項為非負整數秒或IMF-fixdate格式之HTTP日期(月名區分大小寫；不存在之日期、時分超出範圍、秒超過60者為無效之項；年份0000~9999照其值)；多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項時為null。過去之日期為0。
  *
  * @function parseRetryAfter
  * @param {Object} response - 回應 { headers }
@@ -232,8 +244,8 @@ let parseRetryAfter = (response) => {
         RE_RA_DATE.lastIndex = p
         let m = RE_RA_DATE.exec(v)
         if (m !== null) {
-            let t = Date.parse(m[0])
-            if (!Number.isNaN(t)) {
+            let t = toDateMs(m)
+            if (t !== null) {
                 ms = Math.max(0, t - timers.now())
             }
             end = p + m[0].length

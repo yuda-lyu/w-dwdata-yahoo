@@ -132,7 +132,7 @@ test()
 
 - **請求間隔**：同一行程內任兩次請求(含重試)之送出至少相隔 `opt.timeInterval` 毫秒(預設 700；0 為不節制)。節制之狀態存於 `globalThis[Symbol.for('w-dwdata-yahoo.gate.v1')]`，**同一行程內本套件之各份模組(如兩個各自內嵌本核心之市場套件)共用同一節制**；不跨行程，多行程並行須自行控制總頻率。
 - **重試**：請求失敗時重試 `opt.retryTimes`(預設 3)次，第 i 次前等 `opt.timeRetry × 3^(i−1)` 毫秒(預設 1、3、9 秒，每次不超過 `opt.timeRetryMax`，預設 60 秒)；單一請求逾時 `opt.timeRequest`(預設 30 秒，1 ~ 300000)。重試之情形：連線錯誤、逾時、HTTP 5xx、429、403、HTTP 2xx 而回應不合格式、轉址至他源；404、400 與其餘 4xx、300 不重試。
-- **Retry-After**(429)：非負整數秒或 HTTP 日期；多個 `Retry-After` 被接合為以逗號分隔之一串者逐項解析，略去不合之項、取有效者之最長；不超過 `timeRetryMax` 時依之。標頭已到而本體失敗者，429 與 403 仍依狀態處理。
+- **Retry-After**(429)：非負整數秒或 IMF-fixdate 格式之 HTTP 日期(如 `Thu, 01 Jan 2015 00:00:00 GMT`；不存在之日期、時分超出範圍者為不合之項)；多個 `Retry-After` 被接合為以逗號分隔之一串者逐項解析，略去不合之項、取有效者之最長；不超過 `timeRetryMax` 時依之。標頭已到而本體失敗者，429 與 403 仍依狀態處理。
 - **停止**：429 之 `Retry-After` 超過 `timeRetryMax`、429 或 403 用盡重試時，`saveData` 回傳之 `halted` 為 `true`，批次呼叫者應停止後續請求(續送會延長封鎖)。
 
 ## Options

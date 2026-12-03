@@ -79,7 +79,7 @@
 
 ### W11 `downloadData`之回傳與錯誤語意
 
-- 成功為日線陣列(或`{ rows, dividends, splits }`);無資料回`[]`(期間內無交易日、`notFound`、`noData`、全部列皆無效、迄日早於1900-01-01而不送出請求);回應只有事件而無日線者:`rows`為空、事件照取(`useEvents`時回傳之),`saveData`視為無資料(不寫檔).
+- 成功為日線陣列(或`{ rows, dividends, splits }`);無資料回`[]`(期間內無交易日、`notFound`、`noData`、全部列皆無效、放寬並夾住後`period2`不大於`period1`〔迄日早於1899-12-31〕而不送出請求);回應只有事件而無日線者:`rows`為空、事件照取(`useEvents`時回傳之),`saveData`視為無資料(不寫檔).
 - 請求失敗回`undefined`並以`console.log`印出`can not get data for symbol[<代號>] kind[..] status[..] code[..] attempts[..]`(code見W19);`opt`本身、必須參數或嚴格鍵無效即reject.
 - 測試:`api-downloadData` D1~D6、D10、D11、D15;`unit-parseChart` P18.
 
@@ -87,12 +87,13 @@
 
 - 一個標的一個檔:`<fdData>/<name>/<檔名>`(檔名見W20);`name`須為單一資料夾名稱(`checkName`:wsemi之`chkPath(name, 'name', { segment: true })`,即非空字串、不含NUL、`isFileName`之Windows嚴格規則;訊息依層:`invalid name: must be a non-empty string`、`invalid name: must not contain a NUL character`、`invalid name: must be a single file or folder name (...)`).
 - 每次呼叫皆重新下載自`dayStart`(預設1900-01-01)至UTC之明日之全部日線,以wsemi之`fsWriteTextAtomic`整檔覆寫;不追加、不續傳(還原價回溯改變).檔頭`{ v: 1, code, currency, exchangeTimezoneName, gmtoffset, dayStart, dayEnd, fetchedAt }`.
+- 迄日(`dayEnd`)為wsemi之`addDay(<現在之UTC日>, 1)`(現在之時刻經`timers`);起日晚於該明日者,或`addDay`回`''`(現在之UTC日為9999-12-31,或時鐘超出0000~9999年)者,迄日取起日.與本機時區無關.
 - 只有下載成功且有日線時才寫檔;無資料不寫檔、不覆蓋、不建夾;請求失敗不寫檔;寫檔失敗`console.log('can not save file', fp)`而不拋(`status: 'failed'`、`kind: 'saveError'`).
 - `fdData`為寫入目標之嚴格鍵(dspec K3例外〈寫入目標之路徑opt〉):給了而無效或讀取拋錯即拒,訊息為wsemi`chkPath`之分層訊息——非字串、空字串、讀取拋錯為`invalid opt.fdData: must be a non-empty string`(`rd.strict`之種類描述同之),含NUL為`invalid opt.fdData: must not contain a NUL character`;未給為`./data`.
 - 寫入經wsemi 1.9.91之`fsWriteTextAtomic`:目標為資料夾、連結或特殊項目者於建暫存檔前即回`{ error }`(不經連結寫入、不重試),路徑以分隔字元結尾或為受保護之路徑者亦回`{ error }`(本套件之`fp`為`path.resolve`之絕對路徑且末段為`<代號>.json`,不會觸發);皆走`saveError`;不再有就地覆寫之退路(`fallbackOverwrite`已移除,本套件原即未用).
 - 寫入之路徑於入口即`path.resolve`為絕對路徑(W15).
 - 同一檔之並行寫入由使用端避免(README).
-- 測試:`api-saveData` S1~S14;`unit-checkPaths` C1、C3、C4(C2已併入C3).
+- 測試:`api-saveData` S1~S16(迄日之邊界為S15、S16);`unit-checkPaths` C1、C3、C4(C2已併入C3).
 
 ### W13 `syncData`
 
@@ -119,12 +120,12 @@
 
 - `fetch(url, { method: 'GET', headers: { 'User-Agent', 'Accept': 'application/json' }, redirect: 'follow', signal })`;計時器涵蓋標頭與本體;回應為`{ status, headers(小寫鍵之一般物件), data }`,`data`不看Content-Type一律試`JSON.parse`,失敗保留原文.不依賴axios;不提供注入fetch之選項(測試打本機假伺服器);不設回應大小上限;代理不另設選項.
 - 轉址:跟隨(fetch至多20次);最終網址須與請求網址同源(主控裁示乙,原則1),不同源判`invalidResponse`且不讀其本體;同一次嘗試內之各跳不經節制.300不跟隨(fetch之行為,與原型axios不同).
-- `Retry-After`:各項為非負整數秒或IMF-fixdate;多值依文法逐項解析(日期內之逗號不切開),略去不合之項、取有效者之最長(原則3);全無效為無;過去之日期為0.
+- `Retry-After`:各項為非負整數秒或IMF-fixdate;多值依文法逐項解析(日期內之逗號不切開),略去不合之項、取有效者之最長(原則3);全無效為無;過去之日期為0.日期之驗證見W23:不存在之日期、時分超出範圍、秒超過60(60為閏秒)、月名非RFC之寫法者為不合之項,年份0000~9999照其值.
 - `opt.userAgent`:`/^[\x21-\x7E](?:[\x20-\x7E]{0,254}[\x21-\x7E])?$/`(可見ASCII,首尾非空白),否則改用預設(含控制字元或非Latin-1者原本於送出前失敗而白白重試).較第766項報告§2第7點之`/^[\x20-\x7E]{1,256}$/`更嚴(刻意):首尾空白會被fetch修剪,檢測之值與送出之值不同(K4).
 - `opt.endpoint`(下載來源之嚴格鍵):原字串須以`http://`或`https://`接主機起首(協定之單一判定),不得含空白、控制字元、反斜線、`?`、`#`,主機段不得含`@`(含空之帳密,如`http://:@h/`;路徑之`@`可用),須可解析且無帳密;使用之值取自解析結果`origin + pathname`(補`/`),檢查之值即使用之值;訊息`invalid opt.endpoint: must be an http or https URL without credentials, query, fragment or spaces`.
 - fetch另送之標頭(`accept-language: *`、`sec-fetch-mode: cors`、`accept-encoding: gzip, deflate`)不另設;是否影響被擋由`test/tools/liveChart.mjs`觀察.
 - 單一擁有者:`src/requestChart.mjs`之`requestOnce`、`parseRetryAfter`、`classifyResult`、`isUserAgent`;`src/downloadData.mjs`之`toEndpoint`.
-- 測試:`api-requestChart` K1、K8、K9、K15~K19;`api-downloadData` D14.
+- 測試:`api-requestChart` K1、K8、K9、K15~K19、K22;`api-downloadData` D14.
 
 ### W17 不自寫wsemi已有之讀取與判定(已改用,原則14)
 
@@ -166,6 +167,16 @@
 - 只收ASCII,`/^\^?[A-Za-z0-9&]+(?:[.\-=][A-Za-z0-9&]+){0,3}$/`,長度1~24,先驗格式再轉大寫;不補後綴、不改股別之寫法;訊息`invalid symbol: must be a Yahoo symbol like 'AAPL', 'BRK-B', '2330.TW' or '^GSPC'`.`WDwdataYahoo()`以`YAHOO_MARKET`(`pkg: 'w-dwdata-yahoo'`、`optKeys: []`)使用之.
 - 單一擁有者:`src/yahooSymbol.mjs`.
 - 測試:`unit-yahooSymbol` Y1、Y2、Y8(以獨立之判定隨機對拍2萬筆);`api-entrances` E1.
+
+### W23 日期處理用wsemi之日期函數,不自寫曆法運算
+
+- 規則(使用者2026-12-03裁示,第846項):日期之判定與加減用wsemi之日期函數(`isday`、`istime`、`addDay`等);`dayjs`由wsemi統一提供,本套件不宣告亦不直接`import`.
+- 已用wsemi:`src/saveData.mjs`之迄日(`addDay`)與`dayStart`之檢測(`isday`)、`src/downloadData.mjs`之`checkTimes`(`isday`)、`src/requestChart.mjs`之`toDateMs`(`Retry-After`之日期與時分以`istime`驗,秒60另驗;不以`Date.parse`解析原文)、`test/tools/chartData.mjs`與`test/unit-parseChart.test.mjs`之逐日列舉(`addDay`).
+- 刻意保留(wsemi無對應):`src/parseChart.mjs`之`toLocalDay`(epoch秒加固定UTC偏移秒之時區換算);`src/downloadData.mjs`之`downloadDataDetail`之`period1`、`period2`(已驗證之日字串之UTC午夜轉epoch秒,再放寬整數天之秒數);`src/saveData.mjs`取現在之UTC日與`fetchedAt`(`toISOString`);`src/requestChart.mjs`之HTTP-date格式比對(正規式)與已驗之ISO字串轉毫秒(`Date.parse`).
+- 迄日之相容範圍:現在之時刻為`Date.now()`所給之整數毫秒時,與改用`addDay`前相同(注入之時鐘為小數毫秒或超出`Date`可表示範圍者不在範圍內).
+- 待裁示:`parseRetryAfter`與`w-dwdata-source`發布版之`parseRetryAfter`重複.IMF-fixdate之日期判定兩者一致;仍不同者:本套件星期名收任意3個字母、收number型之標頭值、極大之整數秒得`Infinity`(該版略去)、多項時各自讀時鐘,且不認rfc850與asctime之格式.本套件直接依賴它須先調整發布層級(兩者同層,且本套件另有下游),層級由使用者定;本輪未改.
+- 盤點指令:`git grep -nE "Date\.UTC|setUTC|getUTC|Date\.parse|new Date\(|86400|from 'dayjs" -- src test`;`src`之命中即上列「刻意保留」各站點與`saveData`之`addDay`列;`test`之命中為期望值(手寫之獨立判定)、固定之時刻,以及`test/tools/chartData.mjs`之`tsLocal`(合成資料之當地日時分轉epoch秒;wsemi無對應).
+- 測試:`api-saveData` S1、S15、S16;`unit-parseChart` P7、P16;`api-requestChart` K10、K15、K22;`api-downloadData` D1.
 
 ## 站點與判準
 

@@ -650,4 +650,48 @@ describe('api-requestChart', function() {
         assert.deepStrictEqual(waits, [700, 500])
     })
 
+    it('K22 Retry-After之HTTP日期: 不存在之日期、時分超出範圍、秒超過60、月名不合者為無效之項; 年份0000~9999照其值(過去為0); 閏年與閏秒、跨年', function() {
+        //W16、W23: 日期以wsemi之istime驗(寬鬆之Date.parse把年份0000~0099當成1950~2049年、不存在之日期順延)
+        let t0 = Date.parse('2026-01-01T00:00:00Z')
+        timers.now = () => t0
+        let ra = (v) => parseRetryAfter({ headers: { 'retry-after': v } })
+        let cases = [
+            //年份0000~0099為過去(不當成2000年代)
+            ['Thu, 01 Jan 0000 00:00:00 GMT', 0],
+            ['Thu, 01 Jan 0030 00:00:00 GMT', 0],
+            ['Thu, 01 Jan 0049 00:00:00 GMT', 0],
+            ['Thu, 01 Jan 0099 00:00:00 GMT', 0],
+            ['Thu, 01 Jan 0049 00:00:00 GMT, 3', 3000],
+            //不存在之日期
+            ['Mon, 30 Feb 2026 00:00:00 GMT', null],
+            ['Sun, 29 Feb 2026 00:00:00 GMT', null], //平年
+            ['Thu, 31 Apr 2026 00:00:00 GMT', null],
+            ['Thu, 00 Jan 2027 00:00:00 GMT', null],
+            ['Mon, 30 Feb 2026 00:00:00 GMT, 5', 5000],
+            //時分秒超出範圍
+            ['Thu, 01 Jan 2026 24:00:00 GMT', null],
+            ['Thu, 01 Jan 2026 00:60:00 GMT', null],
+            ['Thu, 01 Jan 2026 00:00:61 GMT', null],
+            ['Thu, 01 Jan 2026 00:00:99 GMT, 4', 4000],
+            //月名: 只收RFC之寫法(區分大小寫)
+            ['Thu, 01 jan 2026 00:00:05 GMT', null],
+            ['Thu, 01 JAN 2026 00:00:05 GMT', null],
+            ['Thu, 01 Xyz 2026 00:00:05 GMT', null],
+            //有效之邊界: 閏秒、閏年之2月29日、年末、年份上限
+            ['Thu, 01 Jan 2026 00:00:60 GMT', 60000],
+            ['Tue, 29 Feb 2028 00:00:00 GMT', Date.parse('2028-02-29T00:00:00Z') - t0],
+            ['Thu, 31 Dec 2026 23:59:59 GMT', Date.parse('2026-12-31T23:59:59Z') - t0],
+            ['Fri, 31 Dec 9999 23:59:59 GMT', Date.parse('9999-12-31T23:59:59Z') - t0],
+        ]
+        for (let [v, ms] of cases) {
+            assert.strictEqual(ra(v), ms, v)
+        }
+        //12個月名各對應其月份
+        let names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+        for (let [i, name] of names.entries()) {
+            let day = `2027-${String(i + 1).padStart(2, '0')}-15T12:34:56Z`
+            assert.strictEqual(ra(`Wed, 15 ${name} 2027 12:34:56 GMT`), Date.parse(day) - t0, name)
+        }
+    })
+
 })
