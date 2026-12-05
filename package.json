@@ -1,9 +1,9 @@
 {
   "name": "w-dwdata-yahoo",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "main": "dist/w-dwdata-yahoo.umd.js",
   "dependencies": {
-    "wsemi": "^1.9.97"
+    "wsemi": "^1.9.103"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.34"
