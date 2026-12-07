@@ -8,8 +8,31 @@ A download tool for daily bars of the Yahoo chart endpoint: download, clean, adj
 [![npm download](https://img.shields.io/npm/dm/w-dwdata-yahoo.svg)](https://npmjs.org/package/w-dwdata-yahoo) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-dwdata-yahoo.svg)](https://www.jsdelivr.com/package/npm/w-dwdata-yahoo)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-dwdata-yahoo/global.html).
+## 定位
+Yahoo圖表端點日線下載、清理、還原、落檔與同步之共用核心
+
+## 何時用 / 不適用
+- 適用:以 Yahoo 代號(如 `AAPL`、`2330.TW`、`^GSPC`)下載指定期間之日線,並取得依除權息與分割還原之價格.
+- 適用:把某代號之日線整檔覆寫存成 JSON 檔,或定時同步長期更新.
+- 適用:自訂市場之代號規則,以 `createDwdata(market)` 建立同樣之下載、存檔、同步與取代號函數.
+- 不適用:台股、美股之代號轉換(如 `2330` 補成 `2330.TW`、`BRK.B` 轉成 `BRK-B`)不在本套件,請用 `w-dwdata-twstock`、`w-dwdata-usstock`.
+- 不適用:只提供日線,分鐘等其他週期不支援;幣安之 K 線請用 `w-dwdata-binance`.
+- 不適用:瀏覽器端(僅 Node.js,落檔使用 `fs`).
+
+## API 一覽
+<!-- wpt:api:start files=WDwdataYahoo.mjs,createDwdata.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WDwdataYahoo |  | 以通用之Yahoo代號規則建立下載、存檔、同步與取代號之函數(核心單獨使用；無市場專屬之選項)。 |
+| checkMarket | market | 檢測市場描述並取其快照(內部使用；工廠同步拋錯)。market須為一般物件(wsemi之isPlainObj：原型為Object.prototype或null，含他realm之原生Object原型；判型即拋錯之已撤銷之Proxy亦拒)，pkg、optKeys、normalizeSymbol各為自有之資料屬性(不讀繼承鍵；讀取拋錯、存取器、已撤銷之Proxy皆拋'invalid market: must be a readable object')，各讀一次後凍結。 |
+| normalizeCode | m, symbol, view | 以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者原樣拋出(其訊息由市場描述負責，固定且不帶值)，拋非Error之值者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'。 |
+| readCode | m, symbol, opt | getCode之檢測與轉換(內部使用)：代號(含市場專屬之鍵)。核心無嚴格鍵，故opt非一般物件或不可讀時依V4丙視為未給(不拒)；市場描述以view.strict讀其專屬鍵時，即經rd.strict拒'invalid opt: must be a readable object'。 |
+| readDownload | m, symbol, timeStart, timeEnd, opt | downloadData之檢測與快照(內部使用；無效即拋)：opt本身(非一般物件或不可讀即拒) → 代號(含市場專屬之鍵) → timeStart、timeEnd → 嚴格鍵(endpoint、useEvents、useOpenBar) → 執行參數。 |
+| readSave | m, fn, name, symbol, opt | saveData與syncData之檢測與快照(內部使用；無效即拋)：opt本身(非一般物件或不可讀即拒) → name → 代號(含市場專屬之鍵) → 嚴格鍵(endpoint、useEvents、useOpenBar、dayStart、fdData) → 執行參數(syncData另有timeSyncInterval)；檔案之路徑於此時即轉為絕對路徑。 |
+| createDwdata | market | 依市場描述建立下載、存檔、同步與取代號之函數(工廠；市場描述無效時同步拋錯)。 |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
@@ -49,6 +72,52 @@ async function test() {
 
 }
 test()
+```
+
+## 用法
+
+下例以本機假伺服器代替資料來源,離線可執行(會寫入 `./data/us/AAPL.json`);實際使用時不給 `endpoint`,即向來源請求(需連網).
+
+```alias
+import http from 'http'
+import WDwdataYahoo from 'w-dwdata-yahoo/src/WDwdataYahoo.mjs'
+
+let { getCode, downloadData, saveData } = WDwdataYahoo()
+
+//代號(不連網)
+console.log(getCode('brk-b'))
+// => BRK-B
+
+//本機假伺服器: 回應兩個交易日之合成日線
+let ts = (day) => Date.parse(`${day}T14:30:00Z`) / 1000
+let body = {
+    chart: {
+        result: [{
+            meta: { currency: 'USD', gmtoffset: -18000 },
+            timestamp: [ts('2020-01-02'), ts('2020-01-03')],
+            indicators: {
+                quote: [{ open: [10, 11], high: [12, 13], low: [9, 10], close: [11, 12], volume: [1000, 2000] }],
+                adjclose: [{ adjclose: [5.5, 6] }],
+            },
+        }],
+        error: null,
+    },
+}
+let server = http.createServer((req, res) => res.end(JSON.stringify(body)))
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+let opt = { endpoint: `http://127.0.0.1:${server.address().port}/v8/finance/chart/`, timeInterval: 0 }
+
+//下載日線(含兩端)
+let rows = await downloadData('aapl', '2020-01-01', '2020-01-31', opt)
+console.log(rows.length, rows[0].time, rows[0].Close, rows[0].CloseAdj, rows[0].OpenAdj)
+// => 2 2020-01-02T00:00:00 11 5.5 5
+
+//存檔(整檔覆寫)
+let r = await saveData('us', 'aapl', { ...opt, fdData: './data' })
+console.log(r.status, r.n, r.first, r.last)
+// => saved 2 2020-01-02 2020-01-03
+
+server.close()
 ```
 
 ## Core and markets
@@ -180,3 +249,6 @@ test()
 - 來源為非官方介面，其資料品質非本套件所能保證(早期成交量之量綱、補平盤零量列、股票股利記為分割等，見各市場套件之說明)。
 - 只提供日線(`interval=1d`)。
 - 兩個以上之行程並行請求時，頻率節制不跨行程。
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-dwdata-yahoo/global.html).
