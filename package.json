@@ -1,13 +1,13 @@
 {
   "name": "w-dwdata-yahoo",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "description": "Yahoo圖表端點日線下載、清理、還原、落檔與同步之共用核心",
   "main": "dist/w-dwdata-yahoo.umd.js",
   "dependencies": {
-    "wsemi": "^1.9.116"
+    "wsemi": "^1.9.117"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.40"
+    "w-package-tools": "^1.1.41"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
