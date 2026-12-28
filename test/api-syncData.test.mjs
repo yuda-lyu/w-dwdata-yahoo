@@ -316,4 +316,59 @@ describe('api-syncData', function() {
         assert.deepStrictEqual(fs.readdirSync(other), [])
     })
 
+    it('Y10 於syncDone之回調內呼叫run(): 立即執行新一輪(前一輪成功或拋錯皆然); 新一輪進行中再呼叫run()仍略過(不重入)', async function() {
+        //W13: syncDone表示該輪已結束; run()立即執行一輪
+        let runs = (t) => t.evs.filter((x) => x.type === 'syncRun').length
+        for (let boom of [false, true]) {
+            let t = makeTracer()
+            let p = null
+            server.reset()
+            server.push(...(boom ? [] : [ok200()]), { hang: true })
+            console.log = (...args) => {
+                if (boom && String(args[0]).endsWith('downloading...')) {
+                    boom = false
+                    throw new Error('boom') //使第1輪拋錯
+                }
+            }
+            let first = boom ? 'error' : 'saved'
+            p = syncData('y10', fx.symbol, o({
+                timeSyncInterval: 3600000, //遠大於本案之時長: 第2輪只可能來自run()
+                timeRequest: 5000,
+                retryTimes: 0,
+                useShowLog: true,
+                onTrace: (e) => {
+                    t.onTrace(e)
+                    if (e.type === 'syncDone' && e.n === 1) {
+                        p.run()
+                    }
+                },
+            }))
+            try {
+                p.run()
+                let e1 = await t.wait((x) => x.type === 'syncDone' && x.n === 1)
+                assert.strictEqual(e1.status, first)
+                assert.strictEqual(runs(t), 2, first) //於回調內同步開始
+                //第2輪懸置中(前一輪之收尾已執行完畢): 再呼叫run()略過
+                await new Promise((resolve) => setImmediate(resolve))
+                p.run()
+                assert.strictEqual(runs(t), 2, first)
+                //第2輪結束後可再執行
+                let nReq = first === 'saved' ? 2 : 1
+                while (server.reqs().length < nReq) {
+                    await new Promise((resolve) => setImmediate(resolve))
+                }
+                server.end()
+                let e2 = await t.wait((x) => x.type === 'syncDone' && x.n === 2)
+                assert.deepStrictEqual([e2.status, e2.kind], ['failed', 'network'])
+                server.push(ok200())
+                p.run()
+                let e3 = await t.wait((x) => x.type === 'syncDone' && x.n === 3)
+                assert.strictEqual(e3.status, 'saved')
+            }
+            finally {
+                p.stop()
+            }
+        }
+    })
+
 })

@@ -4,23 +4,29 @@
 
 ## 版本
 
-- `package.json`之`version`由使用者之連動發布流程處理.依賴只有`wsemi`(^1.9.97);不依賴axios,不宣告亦不直接`import` dayjs.
-- 最近一次驗證:2026-12-03(第846項),Node v24.22.1,wsemi 1.9.97,全部9個測試檔(unit、api)108案全過(工作樹連跑5次,`npm pack`後乾淨安裝之套件目錄另一次;`api-saveData`、`api-requestChart`各單獨連跑20次);eslint(`src`、`test`、`g-saveData.mjs`之`.mjs`檔)0錯誤;本輪改動點(`saveData`之迄日、`parseRetryAfter`之日期)之變異18項全殺(先前輪次之變異未重跑);`dist`以`toolg/gDistRollup.mjs`重建(`docs`未重產,由發布流程為之),乾淨安裝之包驗UMD與ESM兩入口通過.
+- `package.json`之`version`由使用者之連動發布流程處理.依賴只有`wsemi`(^1.9.129);不依賴axios,不宣告亦不直接`import` dayjs.
+- 最近一次驗證:2026-12-28(yh1732),Node v26.15.1,wsemi 1.9.129,全部9個測試檔(unit、api)118案全過(工作樹連跑5次,另一工作目錄之副本一次;`api-syncData`、`api-requestChart`各單獨連跑20次);eslint(`src`、`test`)0錯誤.`dist`與`docs`由發布流程產製,該輪未重建.
+
+### yh1732(2026-12-28)外審發現之修正
+
+- 兩件外審10條全部重現成立並修正(A4與B4為同一處):改程式7處,改README 2條(選項之〈適用〉與整數範圍).
+- 行為改變見README〈Breaking changes〉「晚於1.0.25之版本」.
+- 同類套件之同形站點4組未改,見`sgud/feedback/feedback.md` #11~#14.
 
 ## 功能與帳本對照
 
 | 功能 | 帳本 | 狀態 | 測試檔 |
 |---|---|---|---|
-| 工廠`createDwdata(market)`與市場描述之契約 | W21 | 已做 | `unit-yahooSymbol`、`api-entrances` |
+| 工廠`createDwdata(market)`與市場描述之契約(含他realm之Error原樣拋、回傳Promise之拒絕標記為已處理) | W21 | 已做 | `unit-yahooSymbol`、`api-entrances` |
 | 預設匯出`WDwdataYahoo()`(通用之Yahoo代號規則) | W22 | 已做 | `unit-yahooSymbol`、`api-entrances` |
-| opt本身之判定(V4丙)與每入口一次之快照(wsemi `getOptReader`之`keys`) | W9、W15 | 已做 | `unit-opts`、`api-entrances`、`api-downloadData`、`api-saveData`、`api-syncData` |
+| opt本身之判定(V4丙)與每入口一次之快照(wsemi `getOptReader`之`keys`;`debug`、`funLog`最後讀) | W9、W15 | 已做 | `unit-opts`、`api-entrances`、`api-downloadData`、`api-saveData`、`api-syncData` |
 | fetch之請求、分類、重試、Retry-After、轉址同源 | W7、W8、W14、W16 | 已做 | `api-requestChart`、`api-downloadData` |
 | 全域節制(globalThis之版本化鍵) | W10、W18 | 已做(單一行程內之兩份模組以`?copy`之動態匯入驗;兩個bundle之共用以`npm pack`之產物另驗,見下) | `api-requestChart` K20、K21 |
-| 解析、清理、還原、事件、尚未收盤之當日列 | W1~W5 | 已做 | `unit-parseChart`、`api-downloadData` |
+| 解析、清理、還原、事件(缺`date`者之鍵只收十進位整數字串)、尚未收盤之當日列 | W1~W5 | 已做 | `unit-parseChart`、`api-downloadData` |
 | downloadData之回傳與錯誤語意 | W11 | 已做 | `api-downloadData` |
-| saveData(整檔原子覆寫、fdData嚴格、檔名對應、絕對路徑) | W12、W20 | 已做 | `api-saveData`、`unit-checkPaths` |
+| saveData(整檔原子覆寫、fdData嚴格、name與fdData拒純空白、檔名對應、絕對路徑) | W12、W20 | 已做 | `api-saveData`、`unit-checkPaths` |
 | 日期處理用wsemi之日期函數 | W23 | 已做(迄日、`dayStart`、期間之檢測、`Retry-After`日期之驗證);`parseRetryAfter`整件改用共用之件待裁示 | `api-saveData` S15、S16;`api-requestChart` K22;`unit-parseChart` |
-| syncData(建立時快照、回調內stop、不重入) | W13 | 已做 | `api-syncData` |
+| syncData(建立時快照、回調內stop、`syncDone`回調內run即執行新一輪、不重入) | W13 | 已做 | `api-syncData` |
 | 診斷輸出之遮罩 | W19 | 已做 | `api-downloadData` D15、`api-syncData` Y5 |
 | 不自寫wsemi已有之讀取與判定(`getOptReader`、`isPlainObj`、`chkPath`) | W17 | 已做(第789項刪除自寫版) | `unit-opts`、`unit-checkPaths` |
 | 連網手動工具`test/tools/liveChart.mjs` | W14、W16 | 已寫,**未跑**(主控另定時機) | — |
@@ -29,6 +35,7 @@
 ## 變異驗證之存活者(皆附等價之證據)
 
 - (自寫之整數轉換已刪除,改用wsemi之`rd.int`;其等價證據不再適用.)
+- `isThrownErr`之`catch`內`return false`拿掉:回傳值只用於`normalizeCode`之一處`if`,`undefined`與`false`同走改拋固定訊息之分支(改為`true`者由`unit-yahooSymbol` Y10判殺).
 - `fileNameOf`之加前綴後再驗拿掉:通用代號規則之字元集內不可達(`unit-checkPaths` C5窮舉長度1~4之全部代號,加前綴者皆合規則).
 
 ## 已知缺口與待辦

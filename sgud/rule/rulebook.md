@@ -40,8 +40,8 @@
 
 ### W4 除權息與分割事件
 
-- `events.dividends`與`events.splits`取在`[timeStart, timeEnd]`內者(日期優先取事件之`date`,缺則取鍵),依日期排序;`amount`、`numerator`、`denominator`須為正之有限數字;`splitRatio`由分子與分母組成.只在`opt.useEvents === true`時由`downloadData`回傳;`saveData`之檔恆含事件.
-- 測試:`unit-parseChart` P12、P18;`api-downloadData` D3.
+- `events.dividends`與`events.splits`取在`[timeStart, timeEnd]`內者(日期優先取事件之`date`,缺則取鍵;鍵只收十進位整數字串`/^-?\d+$/`〔1970年以前為負〕,其餘如空字串、純空白、十六進位者無日期而略過,同其他無效之事件;不以`Number()`直接轉換,其對空字串得0),依日期排序;`amount`、`numerator`、`denominator`須為正之有限數字;`splitRatio`由分子與分母組成.只在`opt.useEvents === true`時由`downloadData`回傳;`saveData`之檔恆含事件.
+- 測試:`unit-parseChart` P12、P18、P20(事件之鍵);`api-downloadData` D3.
 
 ### W5 尚未收盤之當日列
 
@@ -50,11 +50,11 @@
 
 ### W7 請求:重試、逾時、Retry-After與停止
 
-- 一次下載最多1 + `retryTimes`(預設3)次請求;第i次重試前等`timeRetry * 3^(i-1)`毫秒(預設1、3、9秒),每次不超過`timeRetryMax`(預設60000);429附`Retry-After`且不超過上限時依之.等待一律經`src/timers.mjs`之`sleep`.
+- 一次下載最多1 + `retryTimes`(預設3)次請求;第i次重試前等`timeRetry * 3^(i-1)`毫秒(預設1、3、9秒),每次不超過`timeRetryMax`(預設60000);倍數`3^(i-1)`先以`timeRetryMax`封頂再乘(次數極多時次方為`Infinity`,與`timeRetry: 0`相乘得`NaN`),`timeRetry`為0時各次皆為0;429附`Retry-After`且不超過上限時依之.等待一律經`src/timers.mjs`之`sleep`.
 - 重試:連線錯誤、逾時、HTTP 5xx、429、403、HTTP 2xx而回應不合格式、轉址至他源;不重試:404、400、其餘4xx、3xx(300、無Location之301).
 - `halted: true`:429之`Retry-After`超過`timeRetryMax`、429或403用盡重試.
 - 單一請求自送出至收完回應(含本體)超過`timeRequest`(預設30000,範圍1~300000)即中止.
-- 測試:`api-requestChart` K1~K9、K13、K14、K16;`api-downloadData` D5、D7.
+- 測試:`api-requestChart` K1~K9、K13、K14、K16、K23(等待之計算);`api-downloadData` D5、D7.
 
 ### W8 回應之分類(`classifyResult`)
 
@@ -67,10 +67,11 @@
 
 - 三類:必須參數(`symbol`、`timeStart`、`timeEnd`、`name`)無效即拒;嚴格鍵(`endpoint`、`useEvents`、`useOpenBar`、`dayStart`、`fdData`與市場專屬之嚴格鍵)給了而無效或讀取拋錯即拒;執行參數(`retryTimes`、`timeRetry`、`timeRetryMax`、`timeRequest`、`timeInterval`、`timeSyncInterval`、`userAgent`、`useShowLog`)無效改用預設(`opt.debug === true`時另警告,經wsemi之`getOptReader`).
 - 訊息依dspec V19:`invalid <名稱>: must be <種類>`,不帶輸入值;`timeEnd`早於`timeStart`為`invalid timeEnd: must be a date string YYYY-MM-DD not earlier than timeStart`;列舉類用`one of`.
-- 讀法皆為wsemi(1.9.91起)之`getOptReader`之讀取函數:嚴格鍵`rd.strict`;整數類執行參數`rd.int`(`iseint`判定、`cint`取值,K4;`-0`得0);其餘執行參數`rd`;轉傳之值(`onTrace`)`rd.read`.本套件不另寫讀取或判定(原則14).
+- README〈Options〉表為公開之對照:各選項之〈適用〉即各入口實際讀取之鍵(`getCode`只讀市場專屬之鍵與`debug`、`funLog`),各整數選項一鍵一列並寫明範圍(`retryTimes` 0~4294967295;`timeRetry`、`timeRetryMax`、`timeInterval` 0~2147483647;`timeRequest` 1~300000;`timeSyncInterval` 1~2147483647).增減選項、改範圍或改入口所讀之鍵時同步改表(E8、O9讀該表比對).
+- 讀法皆為wsemi(1.9.91起)之`getOptReader`之讀取函數:嚴格鍵`rd.strict`(路徑為`rd.strictPath`);整數類執行參數`rd.int`(`iseint`判定、`cint`取值,K4;`-0`得0);其餘執行參數`rd`;轉傳之值(`onTrace`)`rd.read`.本套件不另寫讀取或判定(原則14).
 - 檢測之次序:opt本身(有嚴格鍵之三入口)→ name(saveData、syncData)→ symbol(含市場專屬之鍵)→ timeStart、timeEnd(downloadData)→ 嚴格鍵(endpoint、useEvents、useOpenBar、dayStart、fdData)→ 執行參數;皆先於任何連網、建夾、寫檔.核心之執行參數之`opt.debug`警告(呼叫使用端之`funLog`)晚於嚴格鍵之拒絕;已知例外:市場描述之`normalizeSymbol`若以`view.rd`讀市場專屬之執行參數,其警告於symbol之檢測時即發出(早於核心之嚴格鍵),市場描述宜以`view.strict`讀其專屬鍵.
 - 單一擁有者:`src/opts.mjs`、`src/requestChart.mjs`之`readFetchOpts`、`src/downloadData.mjs`之`readDownloadStrict`與`readDownloadRun`、`src/saveData.mjs`之`readSaveStrict`、`src/syncData.mjs`之`readSyncInterval`、`src/checkPaths.mjs`、`src/createDwdata.mjs`之`readCode`、`readDownload`、`readSave`.
-- 測試:`unit-opts` O1~O8;`api-downloadData` D6~D8、D14;`api-saveData` S6、S7、S10;`api-syncData` Y1、Y6;`unit-checkPaths` C1、C3;`api-entrances` E7(嚴格鍵之次序與debug警告之時點).
+- 測試:`unit-opts` O1~O9(O9為整數選項之範圍與README表);`api-downloadData` D6~D8、D14;`api-saveData` S6、S7、S10、S17;`api-syncData` Y1、Y6;`unit-checkPaths` C1、C3、C6;`api-entrances` E7(嚴格鍵之次序與debug警告之時點)、E8(讀取之次序與README表之〈適用〉).
 
 ### W10 請求之節制
 
@@ -85,22 +86,24 @@
 
 ### W12 `saveData`:落檔、整檔原子覆寫
 
-- 一個標的一個檔:`<fdData>/<name>/<檔名>`(檔名見W20);`name`須為單一資料夾名稱(`checkName`:wsemi之`chkPath(name, 'name', { segment: true })`,即非空字串、不含NUL、`isFileName`之Windows嚴格規則;訊息依層:`invalid name: must be a non-empty string`、`invalid name: must not contain a NUL character`、`invalid name: must be a single file or folder name (...)`).
+- 一個標的一個檔:`<fdData>/<name>/<檔名>`(檔名見W20);`name`須為單一資料夾名稱(`checkName`:wsemi之`chkPath(name, 'name', { nonBlank: true, segment: true })`,即非空字串、不含NUL、不為純空白〔含全形空白、不換行空白等〕、`isFileName`之Windows嚴格規則;訊息依層:`invalid name: must be a non-empty string`、`invalid name: must not contain a NUL character`、`invalid name: must be a non-blank string`、`invalid name: must be a single file or folder name (...)`).
 - 每次呼叫皆重新下載自`dayStart`(預設1900-01-01)至UTC之明日之全部日線,以wsemi之`fsWriteTextAtomic`整檔覆寫;不追加、不續傳(還原價回溯改變).檔頭`{ v: 1, code, currency, exchangeTimezoneName, gmtoffset, dayStart, dayEnd, fetchedAt }`.
 - 迄日(`dayEnd`)為wsemi之`addDay(<現在之UTC日>, 1)`(現在之時刻經`timers`);起日晚於該明日者,或`addDay`回`''`(現在之UTC日為9999-12-31,或時鐘超出0000~9999年)者,迄日取起日.與本機時區無關.
 - 只有下載成功且有日線時才寫檔;無資料不寫檔、不覆蓋、不建夾;請求失敗不寫檔;寫檔失敗`console.log('can not save file', fp)`而不拋(`status: 'failed'`、`kind: 'saveError'`).
-- `fdData`為寫入目標之嚴格鍵(dspec K3例外〈寫入目標之路徑opt〉):給了而無效或讀取拋錯即拒,訊息為wsemi`chkPath`之分層訊息——非字串、空字串、讀取拋錯為`invalid opt.fdData: must be a non-empty string`(`rd.strict`之種類描述同之),含NUL為`invalid opt.fdData: must not contain a NUL character`;未給為`./data`.
+- `fdData`為寫入目標之嚴格鍵(dspec K3例外〈寫入目標之路徑opt〉):以`rd.strictPath('fdData', …, { nonBlank: true })`讀取,給了而無效或讀取拋錯即拒,訊息為wsemi`chkPath`之分層訊息——非字串、空字串、讀取拋錯為`invalid opt.fdData: must be a non-empty string`,含NUL為`invalid opt.fdData: must not contain a NUL character`,純空白為`invalid opt.fdData: must be a non-blank string`,任一段為純空白為`invalid opt.fdData: must not contain a blank path segment`;未給為`./data`.
+- 純空白一律拒(`name`與`fdData`):全形空白、不換行空白等會建出名稱為空白之資料夾,半形空白者則下載後才寫檔失敗.`fileNameOf`刻意不帶`nonBlank`:代號之字元集不含空白.
 - 寫入經wsemi 1.9.91之`fsWriteTextAtomic`:目標為資料夾、連結或特殊項目者於建暫存檔前即回`{ error }`(不經連結寫入、不重試),路徑以分隔字元結尾或為受保護之路徑者亦回`{ error }`(本套件之`fp`為`path.resolve`之絕對路徑且末段為`<代號>.json`,不會觸發);皆走`saveError`;不再有就地覆寫之退路(`fallbackOverwrite`已移除,本套件原即未用).
 - 寫入之路徑於入口即`path.resolve`為絕對路徑(W15).
 - 同一檔之並行寫入由使用端避免(README).
-- 測試:`api-saveData` S1~S16(迄日之邊界為S15、S16);`unit-checkPaths` C1、C3、C4(C2已併入C3).
+- 測試:`api-saveData` S1~S17(迄日之邊界為S15、S16;純空白為S17);`unit-checkPaths` C1、C3、C4、C6(C2已併入C3).
 
 ### W13 `syncData`
 
 - 建立時即檢測並取快照(同saveData;無效同步拋,未啟動計時器);`run()`先裝好計時器,再立即執行一輪(回調內`stop()`即生效;不另設停止旗標——計時器已清除即不再有下一輪,旗標為不可達之死碼,變異驗證時刪除);其後每`timeSyncInterval`(預設6小時,正整數,上限2147483647,無效改用預設)一輪;某輪未結束時到點之下一輪略過;某輪失敗或拋錯只印出(拋錯印`can not sync data for symbol[<代號>] <wsemi getDiagBriefErr之text摘要>`),下一輪再試.
 - 觀察回調:`syncRun`(含`n`)、`syncDone`(含`n`、`status`、`kind`;拋錯時`status: 'error'`),並轉傳各輪請求之事件.
 - 於`syncRun`之回調內呼叫`stop()`時,該輪仍執行完畢(其`syncDone`照送),其後不再有下一輪;於`syncDone`之回調內呼叫`stop()`亦然;重複呼叫`run()`只保留一個計時器.
-- 測試:`api-syncData` Y1~Y9.
+- 某輪尚未結束時呼叫`run()`只重新起算間隔而不另執行.`syncDone`(完成與拋錯兩路)送出之前即放開「進行中」之標記,故於其回調內呼叫`run()`立即執行新一輪;放開只此一次,不得於其後(如`finally`)再放開——新一輪可能已在進行,再放開即可重入.
+- 測試:`api-syncData` Y1~Y10(Y10為`syncDone`回調內之`run()`).
 
 ### W14 資料來源(非官方介面)
 
@@ -110,11 +113,12 @@
 ### W15 opt本身與快照(四入口一致)
 
 - 每入口一個讀取函數:`getOptReader('<pkg> <函數名>', opt, { keys })`(wsemi 1.9.91),`keys`為該入口所讀之核心鍵與市場專屬之鍵(去重),於入口依序各讀一次(只讀一般物件之自有屬性,不讀繼承鍵;每鍵只取一次描述子,Proxy只經`getOwnPropertyDescriptor`陷阱;存取器呼叫一次)而快取;其後嚴格鍵、執行參數、轉傳之值與市場之視圖皆讀同一份快取,不改寫呼叫端之opt(V9、V11、K4).鍵數之上限為wsemi之1024(核心之鍵約15個,市場專屬之鍵為程式常數).
+- `keys`不含`debug`與`funLog`(dspec V11):由`getOptReader`於全部業務鍵之後讀`debug`,`funLog`只於`debug`為`true`時才讀.站點:`src/downloadData.mjs`之`DOWNLOAD_KEYS`(`SAVE_KEYS`與`src/syncData.mjs`之鍵由其衍生)、`src/createDwdata.mjs`之`readCode`、`src/requestChart.mjs`之`getFetchOpts`,皆已套.盤點指令:`git grep -nE "'(debug|funLog)'" -- src`,命中應為0.
 - opt本身(dspec V4,使用者2026-11-30裁示丙):`undefined`/`null`視為未給;非一般物件(判定同wsemi`isPlainObj`)或不可讀時一般之鍵全取預設.`downloadData`、`saveData`、`syncData`有核心之嚴格鍵,於最前以`rejectOpt`(依`rd.opt`,經`rd.strict`拋wsemi之訊息)拒`invalid opt: must be a readable object`(Promise之入口reject,同步之入口throw),使opt之判定先於一般參數;`getCode`之核心無嚴格鍵,視為未給——市場描述以`view.strict`讀其專屬鍵者,由`rd.strict`自動拒(同一訊息).
 - 讀取拋錯之鍵(`rd.status`為`'unreadable'`):嚴格鍵即拒`invalid opt.<鍵>: must be <種類>`;執行參數改用預設(`opt.debug`時另警告,`reason: 'unreadable'`).
 - 設定之快照:`downloadData`為`{ code, timeStart, timeEnd, endpoint, useEvents, useOpenBar, userAgent, useShowLog, fo, onTrace }`;`saveData`/`syncData`另有`name`、`dayStart`、`fp`(絕對路徑)、`timeSyncInterval`;內部函數只收快照.`syncData`於建立時取快照,每輪以同一快照執行.
 - 單一擁有者:`src/opts.mjs`之`rejectOpt`、`makeView`(市場鍵之白名單);`src/createDwdata.mjs`之`readerOf`、`readCode`、`readDownload`、`readSave`.
-- 測試:`unit-opts` O3、O4、O6、O7;`api-entrances` E3、E4、E5;`api-saveData` S14;`api-syncData` Y5、Y8.
+- 測試:`unit-opts` O3、O4、O6、O7;`api-entrances` E3、E4、E5、E8;`api-saveData` S14;`api-syncData` Y5、Y8.
 
 ### W16 HTTP之請求(Node內建fetch)
 
@@ -129,7 +133,7 @@
 
 ### W17 不自寫wsemi已有之讀取與判定(已改用,原則14)
 
-- 規則:opt之讀取(快照、嚴格、整數、opt本身之狀態)一律經wsemi之`getOptReader`(`rd`、`rd.strict`、`rd.int`、`rd.read`、`rd.status`、`rd.opt`);一般物件之判定經`isPlainObj`;路徑參數與一段之名稱經`chkPath`(含`{ segment: true }`).本套件只留白名單(`makeView`)、入口之次序(`rejectOpt`)與檔名之加前綴(`fileNameOf`).
+- 規則:opt之讀取(快照、嚴格、整數、opt本身之狀態)一律經wsemi之`getOptReader`(`rd`、`rd.strict`、`rd.strictPath`、`rd.int`、`rd.read`、`rd.status`、`rd.opt`);一般物件之判定經`isPlainObj`;路徑參數經`rd.strictPath`,一段之名稱經`chkPath`(含`{ segment: true }`).本套件只留白名單(`makeView`)、入口之次序(`rejectOpt`)與檔名之加前綴(`fileNameOf`).
 - 現況:wsemi 1.9.91(主控第774項)提供後,第789項已刪除自寫之`checkOpt`、`snapOpt`、`rdStrict`、`rdInt`、`snapReader`、`READ_FAILED`、`isPathRoot`、`isPathName`、`MSG_NAME`、`SEGMENT_OPT`,不留相容.
 - 盤點指令:`git grep -nE "getPrototypeOf|hasOwnProperty|isFileName|iseint|cint\(|READ_FAILED|snapOpt|rdStrict|rdInt|snapReader|checkOpt" -- src`;站點全集(第789項後):程式碼只有`src/createDwdata.mjs`之`checkMarket`之`own`一處(`hasOwnProperty`,刻意不套:市場描述須拒存取器,`getOptReader`會呼叫getter,語意不同),其餘命中皆為註解.
 
@@ -157,10 +161,11 @@
 
 - `createDwdata(market)`(工廠,同步拋錯):`market`須為一般物件(wsemi`isPlainObj`;含他realm之一般物件);`pkg`、`optKeys`、`normalizeSymbol`各為自有之資料屬性(不讀繼承鍵;存取器、讀取拋錯即拒`invalid market: must be a readable object`),各讀一次後凍結.
 - `pkg`:`/^[a-z0-9][a-z0-9-]{0,48}$/`(作為getOptReader之前綴,加函數名不逾64字元);`optKeys`:可省略(`[]`),須為非空字串之陣列(讀一次之副本);`normalizeSymbol`:函數.
-- `normalizeSymbol(symbol, view)`:不帶接收者同步呼叫;拋Error原樣拋出,拋非Error改拋`invalid symbol: must be a valid symbol`;回傳須為原始字串且`toYahooSymbol(r) === r`,否則`invalid market.normalizeSymbol: must return a normalized Yahoo symbol`;`view.rd`(wsemi讀取函數加白名單:`rd`、`int`、`read`、`status`,另帶`opt`、`debug`、`funLog`)/`view.strict`(即`rd.strict`)只能讀`optKeys`所列之鍵(否則`invalid market.optKeys: must include every key read by normalizeSymbol`).
+- `normalizeSymbol(symbol, view)`:不帶接收者同步呼叫;拋Error(含他realm之Error)原樣拋出,拋非Error改拋`invalid symbol: must be a valid symbol`(判定為`isThrownErr`:`instanceof Error`或`Object.prototype.toString`為`[object Error]`,判定即拋錯者視為非Error;刻意不用wsemi之`isErr`,其亦收具字串`message`與`name`之類別實例);回傳須為原始字串且`toYahooSymbol(r) === r`,否則`invalid market.normalizeSymbol: must return a normalized Yahoo symbol`;`view.rd`(wsemi讀取函數加白名單:`rd`、`int`、`read`、`status`,另帶`opt`、`debug`、`funLog`)/`view.strict`(即`rd.strict`)只能讀`optKeys`所列之鍵(否則`invalid market.optKeys: must include every key read by normalizeSymbol`).
+- 使用端回呼之回傳為Promise時,其拒絕一律標記為已處理,不成為未處理之拒絕.站點全集:`normalizeSymbol`(`normalizeCode`自行標記,並以回傳不合拒收)、`onTrace`(wsemi `getTrace`標記)、`funLog`(wsemi `getOptReader`標記).
 - `getCode`由核心工廠提供(市場套件不另寫).
 - 單一擁有者:`src/createDwdata.mjs`之`checkMarket`、`normalizeCode`;`src/opts.mjs`之`makeView`.
-- 測試:`unit-yahooSymbol` Y3~Y7;`api-entrances` E2、E6.
+- 測試:`unit-yahooSymbol` Y3~Y7、Y9(回傳被拒之Promise)、Y10(他realm之Error);`api-entrances` E2、E6.
 
 ### W22 通用之Yahoo代號規則
 
@@ -186,5 +191,6 @@
 
 ## 破壞性變更紀錄
 
+- 晚於1.0.25之版本(改前、改後與改法見README〈Breaking changes〉):純空白之`name`與`opt.fdData`改拒(W12);`syncDone`之回調內呼叫`run()`立即執行新一輪(W13);`normalizeSymbol`所拋之他realm之Error原樣拋出(W21);來源事件之鍵非十進位整數字串者略過(W4).
 - 1.0.1之後之下一版(第789項,改用wsemi 1.9.91):①`getCode`於市場不讀嚴格鍵時(如`WDwdataYahoo()`、無專屬選項之市場)不再拒非一般物件或不可讀之opt,改為視為未給(dspec V4丙);市場以`view.strict`讀專屬鍵者(如台股之`market`)仍拒,惟代號格式之錯誤先於opt之錯誤(normalizeSymbol先驗代號者);②`name`之訊息由`invalid name: must be a single folder name (non-empty, ...)`改為wsemi`chkPath`之三層(`must be a non-empty string`/`must not contain a NUL character`/`must be a single file or folder name (...)`);③`opt.fdData`之訊息由`must be a non-empty string without NUL characters`改為`must be a non-empty string`/`must not contain a NUL character`;④opt與市場描述之一般物件判定改為wsemi`isPlainObj`(他realm之一般物件可用);opt之Proxy只經`getOwnPropertyDescriptor`(`get`陷阱拋錯者不再使該鍵為讀取拋錯);⑤`saveData`之目標為連結時不經之寫入而回`saveError`(wsemi 1.9.91之`fsWriteTextAtomic`);⑥市場之`view.rd`增`int`、`status`、`opt`,內部之`snapOpt`、`rdInt`等刪除(以深層路徑引用`src/opts.mjs`者須改用wsemi之`getOptReader`).
 - 1.0.0(首版,自市場套件之原型抽出):相對原型之刻意差異——opt不可讀或非一般物件即拒(原型:視為未給)、`fdData`無效即拒(原型:改用預設)、嚴格鍵之讀取拋錯即拒(原型:視為未給)、`endpoint`收嚴、`gmtoffset`不轉換數字字串、多值`Retry-After`取最長(原型:取第一個)、`ECONNABORTED`不視為逾時、`timeRequest`上限300000、`userAgent`收嚴、跨來源轉址判`invalidResponse`、300不跟隨、保留裝置名之檔名加前綴`_`、各訊息依V19改寫.

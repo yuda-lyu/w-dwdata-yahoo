@@ -1,4 +1,6 @@
 import assert from 'assert'
+import fs from 'fs'
+import path from 'path'
 import vm from 'vm'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { rejectOpt, makeView } from '../src/opts.mjs'
@@ -266,6 +268,29 @@ describe('unit-opts', function() {
         assert.strictEqual(readFetchOpts(getOptReader('w-dwdata-yahoo-test o8b', { retryTimes: 'x', funLog: (m) => logs2.push(m) })).retryTimes, 3)
         assert.deepStrictEqual(logs2, [])
         getOptReader.resetWarned()
+    })
+
+    it('O9 整數選項之範圍同README選項表所列: 兩端為有效, 超出即改用預設', function() {
+        //README〈Options〉: 各整數選項之說明含「<下限> ~ <上限> 之整數」, 預設見同列
+        let text = fs.readFileSync(path.resolve('./README.md'), 'utf8')
+        let table = text.slice(text.indexOf('\n## Options'), text.indexOf('\n## saveData')).split('\n')
+        let ranges = {
+            retryTimes: [0, 4294967295],
+            timeRetry: [0, 2147483647],
+            timeRetryMax: [0, 2147483647],
+            timeRequest: [1, 300000],
+            timeInterval: [0, 2147483647],
+            timeSyncInterval: [1, 2147483647],
+        }
+        for (let [k, [min, max]] of Object.entries(ranges)) {
+            let def = k === 'timeSyncInterval' ? TIME_SYNC_INTERVAL : DEF_FO[k]
+            let get = (v) => (k === 'timeSyncInterval' ? si({ [k]: v }) : fo({ [k]: v })[k])
+            assert.deepStrictEqual([get(min), get(max), get(min - 1), get(max + 1)], [min, max, def, def], k)
+            let c = table.map((l) => l.split('|').map((v) => v.trim())).filter((v) => v[1] === `\`${k}\``)
+            assert.strictEqual(c.length, 1, k)
+            assert.strictEqual(c[0][2], String(def), k)
+            assert.ok(c[0][4].includes(`${min} ~ ${max} 之整數`), `${k}: ${c[0][4]}`)
+        }
     })
 
 })

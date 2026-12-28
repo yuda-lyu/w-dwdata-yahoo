@@ -260,4 +260,93 @@ describe('unit-yahooSymbol', function() {
         assert.ok(nOk > 100, String(nOk)) //前提: 合格者夠多
     })
 
+    it('Y9 normalizeSymbol誤回傳被拒之Promise: 四入口皆只得回傳不合之錯誤, 不另產生未處理之拒絕(含他realm之Promise); 回傳之物件讀取拋錯者亦得同一錯誤', async function() {
+        //W21: 使用端回呼誤寫成async時, 其拒絕標記為已處理(同onTrace、funLog)
+        let opt = { endpoint: 'http://127.0.0.1:9/', retryTimes: 0, timeInterval: 0, fdData: './test/_tmp/unit-yahooSymbol' } //本機且為fetch禁用之埠: 未拒絕時亦不連外
+        let seen = []
+        let olds = process.listeners('unhandledRejection')
+        process.removeAllListeners('unhandledRejection')
+        process.on('unhandledRejection', (err) => seen.push(err.message))
+        let settle = async () => {
+            for (let k = 0; k < 3; k++) {
+                await new Promise((resolve) => setImmediate(resolve))
+            }
+        }
+        try {
+            let foreign = vm.runInNewContext('() => Promise.reject(new Error("boom-foreign"))')
+            for (let normalizeSymbol of [async () => {
+                throw new Error('boom-async')
+            }, foreign]) {
+                let d = createDwdata(mkt({ normalizeSymbol }))
+                assert.throws(() => d.getCode('AAPL', opt), (err) => err.message === MSG_RET)
+                assert.throws(() => d.syncData('y9', 'AAPL', opt), (err) => err.message === MSG_RET)
+                await assert.rejects(d.downloadData('AAPL', '2020-01-02', '2020-01-03', opt), (err) => err.message === MSG_RET)
+                await assert.rejects(d.saveData('y9', 'AAPL', opt), (err) => err.message === MSG_RET)
+            }
+            await settle()
+            assert.deepStrictEqual(seen, [])
+            //對照: 未標記之拒絕確會被收集到
+            Promise.reject(new Error('control'))
+            await settle()
+            assert.deepStrictEqual(seen, ['control'])
+        }
+        finally {
+            process.removeAllListeners('unhandledRejection')
+            for (let f of olds) {
+                process.on('unhandledRejection', f)
+            }
+        }
+        //回傳之物件於讀取catch時拋錯
+        let g = {}
+        Object.defineProperty(g, 'catch', {
+            get: () => {
+                throw new Error('boom')
+            },
+        })
+        for (let ret of [g, revoked()]) {
+            assert.throws(() => createDwdata(mkt({ normalizeSymbol: () => ret })).getCode('AAPL'), (err) => err.message === MSG_RET)
+        }
+    })
+
+    it('Y10 normalizeSymbol所拋之值: 他realm之Error與各種Error皆原樣拋出; 非Error者(含具message與name之類別實例、判定即拋錯者)改拋固定訊息', function() {
+        //W21; 市場描述可為他realm之物件(Y3), 其拋出之Error亦原樣拋出
+        let throwing = (v) => createDwdata(mkt({
+            normalizeSymbol: () => {
+                throw v
+            },
+        }))
+        class SubErr extends RangeError {}
+        let errs = [
+            vm.runInNewContext('new Error("invalid symbol: from another realm")'),
+            vm.runInNewContext('class E extends TypeError {}; new E("invalid symbol: sub")'),
+            new SubErr('invalid symbol: x'),
+            new DOMException('invalid symbol: dom', 'DataError'),
+        ]
+        assert.strictEqual(errs[0] instanceof Error, false) //前提: 確為他realm者
+        for (let [k, e] of errs.entries()) {
+            assert.throws(() => throwing(e).getCode('AAPL'), (err) => err === e, `case ${k}`)
+        }
+        //整個市場描述皆來自他realm
+        let realm = vm.runInNewContext('({ pkg: "w-realm", normalizeSymbol: () => { throw new Error("invalid symbol: realm market") } })')
+        assert.throws(() => createDwdata(realm).getCode('AAPL'), (err) => err.message === 'invalid symbol: realm market')
+        //非Error者
+        class Like {
+
+            constructor() {
+                this.name = 'Like'
+                this.message = 'SECRET'
+            }
+
+        }
+        let tagThrows = {}
+        Object.defineProperty(tagThrows, Symbol.toStringTag, {
+            get: () => {
+                throw new Error('SECRET')
+            },
+        })
+        for (let [k, v] of [new Like(), revoked(), tagThrows, vm.runInNewContext('({ message: "SECRET" })')].entries()) {
+            assert.throws(() => throwing(v).getCode('AAPL'), (err) => err instanceof Error && err.message === 'invalid symbol: must be a valid symbol', `case ${k}`)
+        }
+    })
+
 })

@@ -57,6 +57,25 @@ describe('unit-checkPaths', function() {
         }
     })
 
+    it('C6 name與fdData不收純空白(半形、全形、不換行空白、U+FEFF); fdData之任一段為純空白者亦不收; 首尾或中間帶空白之名稱照收', function() {
+        //W12: 純空白經path.resolve會成為名稱為空白之資料夾
+        let rf = (v) => readFdData(getOptReader('test', { fdData: v }))
+        for (let v of [' ', '   ', '\t', String.fromCharCode(0x3000), String.fromCharCode(0xa0), String.fromCharCode(0xfeff)]) {
+            assert.throws(() => checkName(v), (err) => err.message === 'invalid name: must be a non-blank string', JSON.stringify(v))
+            assert.throws(() => rf(v), (err) => err.message === 'invalid opt.fdData: must be a non-blank string', JSON.stringify(v))
+        }
+        for (let v of ['./  ', 'a/ /b', 'C:  ', `./${String.fromCharCode(0x3000)}/x`]) {
+            assert.throws(() => rf(v), (err) => err.message === 'invalid opt.fdData: must not contain a blank path segment', JSON.stringify(v))
+        }
+        for (let v of [' a', 'a b', `a${String.fromCharCode(0x3000)}b`]) {
+            checkName(v)
+            assert.strictEqual(rf(v), v)
+        }
+        for (let v of ['./a b/c', 'a//b', './']) {
+            assert.strictEqual(rf(v), v)
+        }
+    })
+
     it('C4 檔名: 第一段為保留裝置名者加前綴_(含大小寫與加副檔名者), 其餘為<代號>.json', function() {
         let cases = [
             ['CON', '_CON.json'], ['CON.DE', '_CON.DE.json'], ['PRN', '_PRN.json'], ['AUX', '_AUX.json'], ['NUL', '_NUL.json'], ['COM1', '_COM1.json'], ['COM9', '_COM9.json'], ['COM0', '_COM0.json'], ['LPT1', '_LPT1.json'], ['LPT0.X', '_LPT0.X.json'],

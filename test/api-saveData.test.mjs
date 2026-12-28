@@ -497,4 +497,20 @@ describe('api-saveData', function() {
         }
     })
 
+    it('S17 name或fdData為純空白: 兩入口皆於連網與建夾之前拒絕, 不寫到名稱為空白之資料夾', async function() {
+        //W12; 假伺服器不給資料(回410), 故未拒絕時亦不會寫檔
+        let wide = String.fromCharCode(0x3000)
+        let cases = [
+            [wide, o(), 'invalid name: must be a non-blank string'],
+            ['s17', o({ fdData: '   ' }), 'invalid opt.fdData: must be a non-blank string'],
+            ['s17', o({ fdData: wide }), 'invalid opt.fdData: must be a non-blank string'],
+            ['s17', o({ fdData: `./test/_tmp/${wide}` }), 'invalid opt.fdData: must not contain a blank path segment'],
+        ]
+        for (let [name, opt, msg] of cases) {
+            assert.strictEqual((await rejected(saveData(name, fx.symbol, opt))).message, msg)
+            assert.throws(() => readSave(M, 'syncData', name, fx.symbol, opt), (err) => err.message === msg)
+        }
+        assert.strictEqual(server.reqs().length, 0)
+    })
+
 })

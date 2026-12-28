@@ -438,4 +438,29 @@ describe('unit-parseChart', function() {
         assert.strictEqual(r.rows[3].Close, bar(3).c)
     })
 
+    it('P20 事件缺date而以鍵換算日期: 只收十進位整數字串之鍵(含1970年以前之負數), 其餘之鍵略過該筆(W4)', function() {
+        let range = { timeStart: '1900-01-01', timeEnd: '2026-12-31' }
+        let of = (events) => {
+            let r0 = makeResult(0)
+            r0.meta.gmtoffset = 0
+            r0.events = events
+            return parseChart(r0, range)
+        }
+        //可換算之鍵
+        let goods = [['0', '1970-01-01'], ['1577977200', '2020-01-02'], ['-252322200', '1962-01-02'], ['-1', '1969-12-31']]
+        for (let [k, date] of goods) {
+            let r = of({ dividends: { [k]: { amount: 1.5 } }, splits: { [k]: { numerator: 2, denominator: 1 } } })
+            assert.deepStrictEqual(r.dividends, [{ date, amount: 1.5 }], k)
+            assert.deepStrictEqual(r.splits, [{ date, numerator: 2, denominator: 1, splitRatio: '2:1' }], k)
+        }
+        //不可換算之鍵: 該筆略過, 不影響他筆
+        for (let k of ['', '   ', '0x10', '0b11', ' 16 ', '16\n', '+16', '1e3', '16.5', '16.', '.5', '1_000', '-', '--5', 'Infinity', 'abc', String.fromCharCode(0xff11, 0xff16)]) {
+            let r = of({ dividends: { [k]: { amount: 1.5 }, 86400: { amount: 2.5 } }, splits: { [k]: { numerator: 2, denominator: 1 } } })
+            assert.deepStrictEqual(r.dividends, [{ date: '1970-01-02', amount: 2.5 }], JSON.stringify(k))
+            assert.deepStrictEqual(r.splits, [], JSON.stringify(k))
+            //有date者不看鍵
+            assert.deepStrictEqual(of({ dividends: { [k]: { amount: 1.5, date: 1577977200 } } }).dividends, [{ date: '2020-01-02', amount: 1.5 }], JSON.stringify(k))
+        }
+    })
+
 })

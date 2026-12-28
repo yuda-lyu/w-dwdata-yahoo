@@ -53,7 +53,7 @@ let readFetchOpts = (rd) => {
  *
  * @function getFetchOpts
  * @param {Object} [opt={}] - 設定參數
- * @param {Integer} [opt.retryTimes=3] - 請求失敗後之重試次數(非負整數)，0代表不重試
+ * @param {Integer} [opt.retryTimes=3] - 請求失敗後之重試次數(非負整數，上限4294967295)，0代表不重試
  * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(預設1、3、9秒；非負整數，上限2147483647)，每次等待不超過timeRetryMax
  * @param {Integer} [opt.timeRetryMax=60000] - 每次等待之上限毫秒數(非負整數，上限2147483647)；429而Retry-After超過此值時不再重試並標記halted
  * @param {Integer} [opt.timeRequest=30000] - 單一請求之逾時毫秒數(1~300000，自送出至收完回應)
@@ -61,7 +61,7 @@ let readFetchOpts = (rd) => {
  * @returns {Object} 回傳物件 { retryTimes, timeRetry, timeRetryMax, timeRequest, timeInterval }
  */
 let getFetchOpts = (opt = {}) => {
-    return readFetchOpts(getOptReader('w-dwdata-yahoo getFetchOpts', opt, { keys: [...FETCH_KEYS, 'debug', 'funLog'] }))
+    return readFetchOpts(getOptReader('w-dwdata-yahoo getFetchOpts', opt, { keys: FETCH_KEYS }))
 }
 
 
@@ -417,7 +417,7 @@ let requestChart = async (url, fo, hooks = {}) => {
             break
         }
         i++
-        let ms = Math.min(fo.timeRetry * (3 ** (i - 1)), fo.timeRetryMax)
+        let ms = Math.min(fo.timeRetry * Math.min(3 ** (i - 1), fo.timeRetryMax), fo.timeRetryMax) //倍數先封頂再乘: 次數很多時3之次方為Infinity, 與0相乘得NaN; timeRetry為正整數時結果與直接相乘者相同
         if (c.kind === 'rateLimited' && c.retryAfter !== null) {
             ms = c.retryAfter
         }

@@ -15,8 +15,8 @@ let SEC_MIN = -2208988800
 let SEC_MAX = 9999999999
 
 
-//DOWNLOAD_KEYS, 下載所讀之opt之鍵(快照之範圍)
-let DOWNLOAD_KEYS = ['endpoint', 'useEvents', 'useOpenBar', 'userAgent', 'useShowLog', ...FETCH_KEYS, 'onTrace', 'debug', 'funLog']
+//DOWNLOAD_KEYS, 下載所讀之opt之鍵(快照之範圍; 不含debug與funLog, 見createDwdata之keysOf)
+let DOWNLOAD_KEYS = ['endpoint', 'useEvents', 'useOpenBar', 'userAgent', 'useShowLog', ...FETCH_KEYS, 'onTrace']
 
 
 //RE_ENDPOINT_BAD, endpoint之原字串不得含之字元: 空白、控制字元、反斜線、'?'、'#'(空之'?'與'#'及尾端空白於解析後消失, 使檢查之值與使用之值不同)

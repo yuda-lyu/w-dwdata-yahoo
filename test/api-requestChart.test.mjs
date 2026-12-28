@@ -694,4 +694,32 @@ describe('api-requestChart', function() {
         }
     })
 
+    it('K23 重試之等待於次數很多時仍為有限值: timeRetry為0者一律為0; 其餘依3倍遞增至上限後固定於上限', async function() {
+        //W7: 第i次重試前等timeRetry*3^(i-1), 每次不超過timeRetryMax; 次數多時3之次方超出可表示範圍
+        let fail = (n) => Array.from({ length: n }, () => ({ status: 500, body: 'x' }))
+        let evs = []
+        let ls = []
+        server.push(...fail(651))
+        let r = await run(fo({ timeRetry: 0, retryTimes: 650 }), { onTrace: (e) => evs.push(e), log: (msg) => ls.push(msg) })
+        assert.deepStrictEqual([r.attempts, waits.length, server.reqs().length], [651, 650, 651])
+        assert.deepStrictEqual([...new Set(waits)], [0])
+        assert.deepStrictEqual([...new Set(evs.filter((e) => e.type === 'retry').map((e) => e.ms))], [0])
+        assert.strictEqual(ls[649], 'retry 650/650 after 0ms, kind[httpError] status[500]')
+        //上限以內者為3之次方(各值手算), 其後固定於上限
+        server.reset()
+        waits = []
+        server.push(...fail(24))
+        await run(fo({ timeRetry: 1, timeRetryMax: 2147483647, retryTimes: 22 }))
+        assert.deepStrictEqual(waits.slice(0, 5), [1, 3, 9, 27, 81])
+        assert.deepStrictEqual(waits.slice(18), [387420489, 1162261467, 2147483647, 2147483647])
+        //上限小於timeRetry或為0者即為上限
+        for (let [timeRetryMax, ms] of [[7, 7], [0, 0]]) {
+            server.reset()
+            waits = []
+            server.push(...fail(4))
+            await run(fo({ timeRetry: 10, timeRetryMax }))
+            assert.deepStrictEqual(waits, [ms, ms, ms])
+        }
+    })
+
 })

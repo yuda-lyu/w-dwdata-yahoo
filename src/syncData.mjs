@@ -25,7 +25,7 @@ let readSyncInterval = (rd) => {
 
 /**
  * 建立定時同步之任務(內部使用，供syncData)。設定已於建立時檢測並存為快照(含絕對路徑fp與timeSyncInterval)，每輪以同一快照呼叫。
- * run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；某輪失敗只印出，下一輪再試。
+ * run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；'syncDone'送出時該輪已結束，故於其回調內呼叫run()即立即執行新一輪；某輪失敗只印出，下一輪再試。
  *
  * @function createSync
  * @param {Object} s - 設定，同saveWithSettings，另有timeSyncInterval
@@ -47,20 +47,20 @@ let createSync = (s) => {
         if (trace) {
             trace('syncRun', { n: k })
         }
+        //busy於送出syncDone之前即放開, 使其回調內之run()立即執行新一輪; 之後不得再放開(新一輪可能已在進行)
         saveWithSettings(s)
             .then((res) => {
+                busy = false
                 if (trace) {
                     trace('syncDone', { n: k, status: res.status, kind: res.kind })
                 }
             })
             .catch((err) => {
+                busy = false
                 console.log(`can not sync data for symbol[${s.code}] ${getDiagBriefErr(err, { format: 'text', nested: ['cause'] })}`)
                 if (trace) {
                     trace('syncDone', { n: k, status: 'error', kind: '' })
                 }
-            })
-            .finally(() => {
-                busy = false
             })
     }
 

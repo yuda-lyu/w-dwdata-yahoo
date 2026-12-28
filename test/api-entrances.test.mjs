@@ -3,7 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import timers from '../src/timers.mjs'
-import { resetGate } from '../src/requestChart.mjs'
+import { getFetchOpts, resetGate } from '../src/requestChart.mjs'
 import WDwdataYahoo from '../src/WDwdataYahoo.mjs'
 import createDwdata from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
@@ -174,18 +174,19 @@ describe('api-entrances', function() {
             return { opt, counts }
         }
         let allOne = (counts, keys) => keys.every((k) => counts[k] === 1)
+        let read = (counts) => Object.keys(counts).filter((k) => k !== 'funLog') //funLog只於debug為true時才讀(V11, 見E8)
         //downloadData
         let a = mk({ onTrace: null })
         server.push(ok200())
         await d.downloadData('1234', '2020-01-02', '2020-01-04', a.opt)
-        assert.ok(allOne(a.counts, ['endpoint', 'timeInterval', 'board', 'useShowLog', 'retryTimes', 'userAgent', 'debug', 'funLog', 'onTrace']), JSON.stringify(a.counts))
+        assert.ok(allOne(a.counts, ['endpoint', 'timeInterval', 'board', 'useShowLog', 'retryTimes', 'userAgent', 'debug', 'onTrace']), JSON.stringify(a.counts))
         assert.strictEqual(server.reqs()[0].headers['user-agent'], 'agent-e4')
-        assert.deepStrictEqual([a.counts.fdData, a.counts.dayStart], [0, 0]) //下載不讀存檔之鍵
+        assert.deepStrictEqual([a.counts.fdData, a.counts.dayStart, a.counts.funLog], [0, 0, 0]) //下載不讀存檔之鍵
         //saveData
         let b = mk({ onTrace: null })
         server.push(ok200())
         await d.saveData('e4', '1234', b.opt)
-        assert.ok(allOne(b.counts, Object.keys(b.counts)), JSON.stringify(b.counts))
+        assert.ok(allOne(b.counts, read(b.counts)), JSON.stringify(b.counts))
         //syncData: 建立時讀一次, 其後各輪不再讀
         let c = mk({ timeSyncInterval: 10 })
         server.push(ok200(), ok200())
@@ -200,7 +201,7 @@ describe('api-entrances', function() {
         })
         let task = d.syncData('e4s', '1234', c.opt)
         let snapshot = { ...c.counts }
-        assert.ok(allOne(snapshot, Object.keys(snapshot)), JSON.stringify(snapshot))
+        assert.ok(allOne(snapshot, read(snapshot)), JSON.stringify(snapshot))
         task.run()
         await wait2
         task.stop()
@@ -274,6 +275,81 @@ describe('api-entrances', function() {
         await d.downloadData('1234', '2020-01-02', '2020-01-03', { ...opt, endpoint: server.url, timeInterval: 0 })
         assert.deepStrictEqual(logs, ['[w-dwdata-yahoo-test downloadData] invalid opt.retryTimes: must be a non-negative integer, using default 3'])
         assert.strictEqual(fs.existsSync(path.join(fdRoot, 'e7')), false)
+        getOptReaderReset()
+    })
+
+    it('E8 讀取之次序: debug晚於全部業務鍵(含市場專屬之鍵), funLog只於debug為true時才讀且在最後; 四入口與getFetchOpts一致, 讀取之鍵即README選項表所列之適用', async function() {
+        //dspec V11、W15
+        let ALL = ['endpoint', 'useEvents', 'useOpenBar', 'dayStart', 'fdData', 'userAgent', 'retryTimes', 'timeRetry', 'timeRetryMax', 'timeRequest', 'timeInterval', 'timeSyncInterval', 'useShowLog', 'onTrace', 'board', 'debug', 'funLog']
+        let vals = { endpoint: server.url, fdData: fdRoot, timeInterval: 0, retryTimes: 0 }
+        let d = createDwdata(fx.market)
+        let runOne = async (fn, debug) => {
+            let order = []
+            let opt = {}
+            for (let k of ALL) {
+                Object.defineProperty(opt, k, {
+                    enumerable: true,
+                    get: () => {
+                        order.push(k)
+                        return k === 'debug' ? debug : vals[k]
+                    },
+                })
+            }
+            await fn(opt)
+            return order
+        }
+        //README之選項表: 鍵 -> 適用之入口('全部'為四入口)
+        let applies = {}
+        let text = fs.readFileSync(path.resolve('./README.md'), 'utf8')
+        for (let line of text.slice(text.indexOf('\n## Options'), text.indexOf('\n## saveData')).split('\n')) {
+            let c = line.split('|').map((v) => v.trim())
+            if (c.length > 5 && c[1].startsWith('`')) {
+                for (let [, k] of c[1].matchAll(/`(\w+)`/g)) {
+                    applies[k] = c[3] === '全部' ? ['getCode', 'downloadData', 'saveData', 'syncData'] : [...c[3].matchAll(/`(\w+)`/g)].map((m) => m[1])
+                }
+            }
+        }
+        assert.deepStrictEqual(Object.keys(applies).sort(), ALL.filter((k) => k !== 'board').sort())
+        server.push({ status: 404, body: 'x' }, { status: 404, body: 'x' }, { status: 404, body: 'x' }, { status: 404, body: 'x' })
+        let fns = {
+            getCode: (opt) => d.getCode('1234', opt),
+            downloadData: (opt) => d.downloadData('1234', '2020-01-02', '2020-01-03', opt),
+            saveData: (opt) => d.saveData('e8', '1234', opt),
+            syncData: (opt) => d.syncData('e8', '1234', opt),
+        }
+        for (let [name, fn] of Object.entries(fns)) {
+            let keys = Object.keys(applies).filter((k) => applies[k].includes(name) && k !== 'debug' && k !== 'funLog')
+            let order = await runOne(fn, false)
+            assert.deepStrictEqual(order.slice(0, -1).sort(), [...keys, 'board'].sort(), name)
+            assert.strictEqual(order[order.length - 1], 'debug', name)
+            let order2 = await runOne(fn, true)
+            assert.deepStrictEqual(order2, [...order, 'funLog'], name)
+        }
+        //getFetchOpts(內部)
+        let FO = ['retryTimes', 'timeRetry', 'timeRetryMax', 'timeRequest', 'timeInterval']
+        assert.deepStrictEqual(await runOne(getFetchOpts, false), [...FO, 'debug'])
+        assert.deepStrictEqual(await runOne(getFetchOpts, true), [...FO, 'debug', 'funLog'])
+    })
+
+    it('E9 getCode與getFetchOpts之debug警告: 前綴為「pkg 函數名」', function() {
+        //W9: 執行參數無效時經funLog警告; W21: pkg為getOptReader之前綴(加函數名)
+        getOptReaderReset()
+        let logs = []
+        let opt = { n: 'bad', retryTimes: 'bad', debug: true, funLog: (m) => logs.push(m) }
+        let d = createDwdata({
+            pkg: 'w-dwdata-yahoo-test',
+            optKeys: ['n'],
+            normalizeSymbol: (symbol, view) => {
+                view.rd.int('n', 1, { use: 'count' }, 'a non-negative integer')
+                return symbol
+            },
+        })
+        assert.strictEqual(d.getCode('AAPL', opt), 'AAPL')
+        assert.strictEqual(getFetchOpts(opt).retryTimes, 3)
+        assert.deepStrictEqual(logs, [
+            '[w-dwdata-yahoo-test getCode] invalid opt.n: must be a non-negative integer, using default 1',
+            '[w-dwdata-yahoo getFetchOpts] invalid opt.retryTimes: must be a non-negative integer, using default 3',
+        ])
         getOptReaderReset()
     })
 

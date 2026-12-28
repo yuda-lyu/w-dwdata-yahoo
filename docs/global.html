@@ -418,7 +418,7 @@ pkg須為/^[a-z0-9][a-z0-9-]{0,48}$/；optKeys(可省略，即[])須為非空字
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { segment: true })之訊息(分層，不帶輸入值)：非字串或空字串為'invalid name: must be a non-empty string'；含NUL為'invalid name: must not contain a NUL character'；非單一段(含路徑分隔字元、'.'與'..'、控制字元與&lt;&gt;:&quot;|?*、尾端點或空白、Windows保留裝置名)為'invalid name: must be a single file or folder name (...)'。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { nonBlank: true, segment: true })之訊息(分層，不帶輸入值)：非字串或空字串為'invalid name: must be a non-empty string'；含NUL為'invalid name: must not contain a NUL character'；純空白(含全形空白等)為'invalid name: must be a non-blank string'；非單一段(含路徑分隔字元、'.'與'..'、控制字元與&lt;&gt;:&quot;|?*、尾端點或空白、Windows保留裝置名)為'invalid name: must be a single file or folder name (...)'。</p></li></ul></dd>
     
 
     
@@ -880,7 +880,7 @@ opt(V4丙)：undefined與null視為未給；opt以wsemi之getOptReader讀取(只
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line186">line 186</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line203">line 203</a>
     </li></ul></dd>
     
 
@@ -1052,7 +1052,7 @@ console.log(getCode('aapl'))
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(內部使用，供syncData)。設定已於建立時檢測並存為快照(含絕對路徑fp與timeSyncInterval)，每輪以同一快照呼叫。
-run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；某輪失敗只印出，下一輪再試。</p></li></ul></dd>
+run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；'syncDone'送出時該輪已結束，故於其回調內呼叫run()即立即執行新一輪；某輪失敗只印出，下一輪再試。</p></li></ul></dd>
     
 
     
@@ -1221,7 +1221,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line228">line 228</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line245">line 245</a>
     </li></ul></dd>
     
 
@@ -1661,7 +1661,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>請求失敗後之重試次數(非負整數)，0代表不重試</p></td>
+            <td class="description last"><p>請求失敗後之重試次數(非負整數，上限4294967295)，0代表不重試</p></td>
         </tr>
 
     
@@ -2137,7 +2137,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="checkPaths.mjs.html">checkPaths.mjs</a>, <a href="checkPaths.mjs.html#line42">line 42</a>
+        <a href="checkPaths.mjs.html">checkPaths.mjs</a>, <a href="checkPaths.mjs.html#line37">line 37</a>
     </li></ul></dd>
     
 
@@ -2295,7 +2295,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line216">line 216</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line233">line 233</a>
     </li></ul></dd>
     
 
@@ -2681,7 +2681,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>請求失敗後之重試次數(非負整數)，0代表不重試</p></td>
+            <td class="description last"><p>請求失敗後之重試次數(非負整數，上限4294967295)，0代表不重試</p></td>
         </tr>
 
     
@@ -3094,13 +3094,13 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者原樣拋出(其訊息由市場描述負責，固定且不帶值)，拋非Error之值者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者(含他realm之Error)原樣拋出(其訊息由市場描述負責，固定且不帶值)，拋非Error之值者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'(誤回傳Promise者亦同，其拒絕標記為已處理)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line75">line 75</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line86">line 86</a>
     </li></ul></dd>
     
 
@@ -3468,7 +3468,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 (6)最高取最高、開盤、收盤之最大，最低取最低、開盤、收盤之最小；成交量非有限或為負者以0計；
 (7)還原：f = 還原收盤 / 收盤，OpenAdj = Open * f，HighAdj = High * f，LowAdj = Low * f，CloseAdj = 還原收盤(恆等於AdjClose)；
 (8)日期嚴格遞增。
-除權息事件(events.dividends)與分割事件(events.splits)取在[timeStart, timeEnd]內者，依日期排序。</p></li></ul></dd>
+除權息事件(events.dividends)與分割事件(events.splits)取在[timeStart, timeEnd]內者，依日期排序；事件之日期取其date，缺者取其鍵(只收十進位整數字串，否則略過該筆)。</p></li></ul></dd>
     
 
     
@@ -4029,7 +4029,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line121">line 121</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line138">line 138</a>
     </li></ul></dd>
     
 
@@ -4235,7 +4235,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line136">line 136</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line153">line 153</a>
     </li></ul></dd>
     
 
@@ -4799,7 +4799,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取opt.fdData(決定寫入目標之嚴格鍵；內部使用)：undefined與null視為未給(用'./data')；給了而無效或讀取拋錯即拋，不改用預設(改用預設會使資料寫到使用端未預期之處)。訊息為wsemi之分層訊息(不帶輸入值)：非字串、空字串或讀取拋錯為'invalid opt.fdData: must be a non-empty string'；含NUL為'invalid opt.fdData: must not contain a NUL character'；opt非一般物件或不可讀為'invalid opt: must be a readable object'。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取opt.fdData(決定寫入目標之嚴格鍵；內部使用)：以wsemi之rd.strictPath讀取(判定同chkPath之{ nonBlank: true })；undefined與null視為未給(用'./data')；給了而無效或讀取拋錯即拋，不改用預設(改用預設會使資料寫到使用端未預期之處)。訊息為wsemi之分層訊息(不帶輸入值)：非字串、空字串或讀取拋錯為'invalid opt.fdData: must be a non-empty string'；含NUL為'invalid opt.fdData: must not contain a NUL character'；純空白(含全形空白等)為'invalid opt.fdData: must be a non-blank string'；路徑之任一段為純空白為'invalid opt.fdData: must not contain a blank path segment'；opt非一般物件或不可讀為'invalid opt: must be a readable object'。</p></li></ul></dd>
     
 
     
@@ -5121,7 +5121,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line158">line 158</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line175">line 175</a>
     </li></ul></dd>
     
 
@@ -6287,7 +6287,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line263">line 263</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line280">line 280</a>
     </li></ul></dd>
     
 
@@ -6392,7 +6392,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
                 </td>
             
 
-            <td class="description last"><p>資料名稱分類(資料夾名)，須可作為單一資料夾名稱(wsemi之chkPath之segment規則，即isFileName之Windows嚴格規則：非空、不含NUL、路徑分隔字元、冒號與Windows不允許之字元，不為'.'與'..'，不為保留裝置名如CON、NUL，尾端不為點或空白)，例如 'sp100'；無效即拒(訊息同chkPath)</p></td>
+            <td class="description last"><p>資料名稱分類(資料夾名)，須可作為單一資料夾名稱(wsemi之chkPath之segment規則，即isFileName之Windows嚴格規則：非空、不含NUL、路徑分隔字元、冒號與Windows不允許之字元，不為'.'與'..'，不為保留裝置名如CON、NUL，尾端不為點或空白；另不為純空白，含全形空白)，例如 'sp100'；無效即拒(訊息同chkPath)</p></td>
         </tr>
 
     
@@ -6571,7 +6571,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
                 </td>
             
 
-            <td class="description last"><p>儲存之根資料夾路徑(非空字串、不含NUL，判定同wsemi之chkPath)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
+            <td class="description last"><p>儲存之根資料夾路徑(非空字串、不含NUL、路徑本身與其任一段不為純空白，判定同wsemi之chkPath之nonBlank)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
 其餘選項同downloadData(endpoint、useOpenBar、userAgent、retryTimes、timeRetry、timeRetryMax、timeRequest、timeInterval、useShowLog、onTrace；useEvents不影響存檔，檔案恆含事件)，另依市場有其他選項。</p></td>
         </tr>
 
@@ -6802,13 +6802,13 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立一個定時同步資料的任務，定期下載並整檔覆寫指定代號之日線(同saveData；原因見saveData：還原價會回溯改變，故不追加)。
 可啟動與停止，適合作為長時間後台資料同步機制。參數於建立時即檢測(同saveData，無效同步拋錯，未啟動計時器)並存為快照(含絕對路徑)，其後每輪以同一快照執行，建立後改動opt或工作目錄不影響。
-某輪尚未結束時，到點之下一輪略過(不重入)。每輪之請求失敗只印出，不中斷任務，下一輪再試；某輪之結果為halted(429或403用盡重試)時，下一輪仍會再試(間隔至少為opt.timeSyncInterval)。於觀察回調內呼叫stop()即生效。</p></li></ul></dd>
+某輪尚未結束時，到點之下一輪略過(不重入)。每輪之請求失敗只印出，不中斷任務，下一輪再試；某輪之結果為halted(429或403用盡重試)時，下一輪仍會再試(間隔至少為opt.timeSyncInterval)。於觀察回調內呼叫stop()即生效；於'syncDone'之回調內呼叫run()即立即執行新一輪。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line284">line 284</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line301">line 301</a>
     </li></ul></dd>
     
 
@@ -7125,7 +7125,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 
         
 <div class="param-desc">
-    <p>返回一個控制物件 { run, stop }：run啟動同步任務(立即執行一輪，其後每timeSyncInterval毫秒一輪)，stop停止同步任務</p>
+    <p>返回一個控制物件 { run, stop }：run啟動同步任務(立即執行一輪，其後每timeSyncInterval毫秒一輪；某輪尚未結束時只重新起算間隔而不另執行)，stop停止同步任務</p>
 </div>
 
 
@@ -7674,7 +7674,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 07:06:14 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 20:02:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
