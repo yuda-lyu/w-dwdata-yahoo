@@ -1,9 +1,10 @@
 import addDay from 'wsemi/src/addDay.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import isday from 'wsemi/src/isday.mjs'
 import timers from './timers.mjs'
 import { readFdData } from './checkPaths.mjs'
-import { DOWNLOAD_KEYS, downloadDataDetail } from './downloadData.mjs'
+import { DOWNLOAD_KEYS, showCode, downloadDataDetail } from './downloadData.mjs'
 
 
 //預設之起日(來源可回應之最早日), 預設即下載全部歷史
@@ -113,7 +114,7 @@ let saveWithSettings = async (s) => {
     let w = fsWriteTextAtomic(fp, toText(head, d.rows, d.dividends, d.splits))
     if (w.error) {
         res.kind = 'saveError'
-        console.log('can not save file', fp)
+        console.log('can not save file', fp, `code[${showCode(getDiagBriefErr(w.error).errCode)}]`) //只印代碼, 不印錯誤原文
         return res
     }
     res.status = 'saved'

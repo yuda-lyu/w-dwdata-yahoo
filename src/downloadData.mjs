@@ -1,5 +1,6 @@
 import isday from 'wsemi/src/isday.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import maskDiagCtrl from 'wsemi/src/maskDiagCtrl.mjs'
 import timers from './timers.mjs'
 import { USER_AGENT, FETCH_KEYS, isUserAgent, readFetchOpts, requestChart } from './requestChart.mjs'
@@ -96,7 +97,7 @@ let readDownloadStrict = (rd) => {
 
 
 /**
- * 讀取下載之執行參數(內部使用)：userAgent、useShowLog、請求之選項給了而無效或讀取拋錯改用預設(不拋；opt.debug為true時另警告)；onTrace取快照之原值(rd.read)，非函數視為未給(不警告)。
+ * 讀取下載之執行參數(內部使用)：userAgent、useShowLog、請求之選項、onTrace給了而無效或讀取拋錯改用預設(不拋；opt.debug為true時另警告)。
  *
  * @function readDownloadRun
  * @param {Function} rd - wsemi之getOptReader之回傳(入口之讀取函數)
@@ -106,13 +107,12 @@ let readDownloadRun = (rd) => {
     let userAgent = rd('userAgent', USER_AGENT, isUserAgent, 'a string of 1 to 256 visible ASCII characters', `'${USER_AGENT}'`)
     let useShowLog = rd('useShowLog', false, isbol, 'a boolean', 'false')
     let fo = readFetchOpts(rd)
-    let f = rd.read('onTrace')
-    let onTrace = typeof f === 'function' ? f : null
+    let onTrace = rd('onTrace', null, isfun, 'a function', 'null')
     return { userAgent, useShowLog, fo, onTrace }
 }
 
 
-//showCode, 來源之錯誤碼(遠端之字串)供log: 控制字元經wsemi之maskDiagCtrl換成?, 至多40字元
+//showCode, 錯誤碼(來源之遠端字串, 或寫檔失敗之代碼)供log: 控制字元經wsemi之maskDiagCtrl換成?, 至多40字元
 let showCode = (code) => {
     if (typeof code !== 'string') {
         return 'null'
@@ -169,11 +169,17 @@ let downloadDataDetail = async (s) => {
     //url
     let url = `${s.endpoint}${encodeURIComponent(code)}?period1=${p1}&period2=${p2}&interval=1d&events=div%2Csplits`
 
-    //log, 重試之訊息(只在useShowLog)
+    //log, onAttempt, 重試與回應不合格式之訊息(只在useShowLog; 重試用盡後之失敗訊息見下, 不受其控制)
     let log = null
+    let onAttempt = null
     if (s.useShowLog) {
         log = (msg) => {
             console.log(`get data for symbol[${code}] ${msg}`)
+        }
+        onAttempt = (response, c) => {
+            if (c.kind === 'invalidResponse') {
+                console.log(`invalid response for symbol[${code}]`)
+            }
         }
     }
 
@@ -181,11 +187,7 @@ let downloadDataDetail = async (s) => {
     let hooks = {
         userAgent: s.userAgent,
         onTrace: s.onTrace,
-        onAttempt: (response, c) => {
-            if (c.kind === 'invalidResponse') {
-                console.log(`invalid response for symbol[${code}]`)
-            }
-        },
+        onAttempt,
         log,
     }
     let d = await requestChart(url, s.fo, hooks)

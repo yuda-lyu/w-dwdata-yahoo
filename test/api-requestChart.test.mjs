@@ -722,4 +722,16 @@ describe('api-requestChart', function() {
         }
     })
 
+    it('K24 timeRetry為0只使退避之等待為0: 429帶Retry-After者仍依其秒數等待, retry事件之ms為其值', async function() {
+        //W7; README〈Options〉之timeRetry
+        let evs = []
+        let ls = []
+        server.push({ status: 500, body: 'x' }, { status: 429, body: 'x' }, { status: 429, body: 'x', headers: { 'Retry-After': '7' } }, ok200())
+        let r = await run(fo({ timeRetry: 0 }), { onTrace: (e) => evs.push(e), log: (msg) => ls.push(msg) })
+        assert.strictEqual(r.kind, 'ok')
+        assert.deepStrictEqual(evs.filter((e) => e.type === 'retry').map((e) => e.ms), [0, 0, 7000])
+        assert.deepStrictEqual(waits, [0, 0, 7000])
+        assert.ok(ls[2].includes('after 7000ms'), ls[2])
+    })
+
 })

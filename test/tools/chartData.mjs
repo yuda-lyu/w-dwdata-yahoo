@@ -3,11 +3,11 @@ import fx from './fixture.mjs'
 
 
 //合成之來源圖表回應(chart.result[0])與其輔助; 各根之各欄逐根相異(依根之序號), 看值即知來自哪一根
-//時區參數 tz = { gmtoffset, openHm, crossHm } 可另給(預設取fixture), 供以正負兩種偏移各跑
+//時區參數 tz = { gmtoffset, tzName, openHm, crossHm } 可另給(預設取fixture), 供以正負兩種偏移各跑; gmtoffset與tzName須相符(日期依tzName換算)
 
 
 //TZ, 預設之時區參數
-let TZ = { gmtoffset: fx.gmtoffset, openHm: fx.openHm, crossHm: fx.crossHm }
+let TZ = { gmtoffset: fx.gmtoffset, tzName: fx.tzName, openHm: fx.openHm, crossHm: fx.crossHm }
 
 
 //tsLocal, 當地某日某時分之epoch秒(依tz之gmtoffset)
@@ -38,7 +38,7 @@ let makeResult = (n, opt = {}) => {
         meta: {
             currency: fx.currency,
             symbol: fx.code,
-            exchangeTimezoneName: fx.tzName,
+            exchangeTimezoneName: tz.tzName,
             gmtoffset: tz.gmtoffset,
         },
         timestamp: [],

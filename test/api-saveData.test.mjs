@@ -287,12 +287,12 @@ describe('api-saveData', function() {
         }
     })
 
-    it('S9 寫檔失敗以console.log印出而不拋: status為failed、kind為saveError, 不殘留暫存檔', async function() {
+    it('S9 寫檔失敗以console.log印出路徑與原因之代碼而不拋: status為failed、kind為saveError, 不殘留暫存檔', async function() {
         server.push(ok200(makeResult(3)))
         fs.mkdirSync(fpOf('s9'), { recursive: true }) //目標路徑已是資料夾 ⇒ 無法以檔案取代
         let { r, ls } = await captureLog(() => saveData('s9', fx.symbol, o()))
         assert.deepStrictEqual([r.status, r.kind, r.n], ['failed', 'saveError', 0])
-        assert.deepStrictEqual(ls, [`can not save file ${fpOf('s9')}`])
+        assert.deepStrictEqual(ls, [`can not save file ${fpOf('s9')} code[EISDIR]`])
         assert.deepStrictEqual(fs.readdirSync(path.join(fdRoot, 's9')), [`${fx.code}.json`])
         assert.ok(fs.statSync(fpOf('s9')).isDirectory())
     })
@@ -509,6 +509,21 @@ describe('api-saveData', function() {
         for (let [name, opt, msg] of cases) {
             assert.strictEqual((await rejected(saveData(name, fx.symbol, opt))).message, msg)
             assert.throws(() => readSave(M, 'syncData', name, fx.symbol, opt), (err) => err.message === msg)
+        }
+        assert.strictEqual(server.reqs().length, 0)
+    })
+
+    it('S18 fdData含Windows保留裝置名或尾端為點或空白之名稱(Windows): 兩入口皆於連網與建夾之前拒絕', async function() {
+        //W12; 假伺服器不給資料(回410), 故未拒絕時亦不會寫檔
+        if (process.platform !== 'win32') {
+            this.skip()
+        }
+        let msg = 'invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space'
+        for (let seg of ['con', 'NUL', 'com1', 'x.', 'x ']) {
+            for (let fdData of [`./test/_tmp/${seg}`, `./test/_tmp/${seg}/y`]) {
+                assert.strictEqual((await rejected(saveData('s18', fx.symbol, o({ fdData })))).message, msg, fdData)
+                assert.throws(() => readSave(M, 'syncData', 's18', fx.symbol, o({ fdData })), (err) => err.message === msg, fdData)
+            }
         }
         assert.strictEqual(server.reqs().length, 0)
     })

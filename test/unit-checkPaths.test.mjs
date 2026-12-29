@@ -38,7 +38,7 @@ describe('unit-checkPaths', function() {
         assert.strictEqual(rf({}), './data')
         assert.strictEqual(rf(undefined), './data')
         assert.strictEqual(rf({ fdData: null }), './data')
-        for (let v of ['./x', 'D:/x/y', '../up', '/abs', 'a b', '台股', 'con']) {
+        for (let v of ['./x', 'D:/x/y', '../up', '/abs', 'a b', '台股', 'console', '.hidden']) {
             assert.strictEqual(rf({ fdData: v }), v)
         }
         let g = {}
@@ -72,6 +72,23 @@ describe('unit-checkPaths', function() {
             assert.strictEqual(rf(v), v)
         }
         for (let v of ['./a b/c', 'a//b', './']) {
+            assert.strictEqual(rf(v), v)
+        }
+    })
+
+    it('C7 fdData之任一段為不含副檔名之Windows保留裝置名, 或尾端為點或半形空白: 於Windows拒收(寫檔必失敗), 其他平台照收', function() {
+        //W12; .與..為相對路徑之段, 不在此限
+        let rf = (v) => readFdData(getOptReader('test', { fdData: v }))
+        let msg = 'invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space'
+        for (let v of ['con', './NUL', 'a/com1/b', 'D:/x/aux', './a.', 'a /b', './a./b']) {
+            if (process.platform === 'win32') {
+                assert.throws(() => rf(v), (err) => err.message === msg, JSON.stringify(v))
+            }
+            else {
+                assert.strictEqual(rf(v), v)
+            }
+        }
+        for (let v of ['.', '..', './', '../..', './a.b/c', 'com10', 'a/conx', 'nul.d']) {
             assert.strictEqual(rf(v), v)
         }
     })

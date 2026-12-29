@@ -1,7 +1,7 @@
 import assert from 'assert'
 import addDay from 'wsemi/src/addDay.mjs'
 import fx from './tools/fixture.mjs'
-import { tsLocal, bar, makeResult } from './tools/chartData.mjs'
+import { TZ, tsLocal, bar, makeResult } from './tools/chartData.mjs'
 import { toLocalDay, parseChart } from '../src/parseChart.mjs'
 
 
@@ -18,6 +18,44 @@ let near = (a, b) => {
 //chkStats, 來源列數 = 各剔除列數 + 保留列數
 let chkStats = (st) => {
     assert.strictEqual(st.total, st.invalid + st.openBar + st.outOfRange + st.duplicate + st.kept)
+}
+
+//intlWall, 某時刻於某時區之牆鐘(期望值之獨立來源: 直接取Intl.DateTimeFormat, 不經src與wsemi)
+let fmts = new Map()
+let intlWall = (sec, timeZone) => {
+    if (!fmts.has(timeZone)) {
+        fmts.set(timeZone, new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }))
+    }
+    let ps = {}
+    for (let p of fmts.get(timeZone).formatToParts(new Date(sec * 1000))) {
+        ps[p.type] = p.value
+    }
+    return { day: `${ps.year}-${ps.month}-${ps.day}`, hm: `${ps.hour}:${ps.minute}` }
+}
+
+//secAt, 某時區之當地某日某時分之epoch秒: 逐一試各半小時之偏移, 以intlWall核對
+let secAt = (day, hm, timeZone) => {
+    let base = Date.parse(`${day}T${hm}:00Z`) / 1000
+    for (let k = -28; k <= 28; k++) {
+        let sec = base - k * 1800
+        let w = intlWall(sec, timeZone)
+        if (w.day === day && w.hm === hm) {
+            return sec
+        }
+    }
+    throw new Error(`no such local time: ${day} ${hm} ${timeZone}`)
+}
+
+//isWeekend, 日字串是否為週六或週日
+let isWeekend = (day) => {
+    return [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())
+}
+
+//resultAt, 由一串epoch秒組成回應(逐根相異)
+let resultAt = (secs, meta) => {
+    let r0 = build(secs.map((t, i) => ({ t, b: bar(i % 50) })))
+    r0.meta = { ...r0.meta, ...meta }
+    return r0
 }
 
 //setAt, 改第i根之某欄
@@ -176,8 +214,8 @@ describe('unit-parseChart', function() {
         assert.deepStrictEqual(r.stats, { total: 5, invalid: 1, openBar: 0, outOfRange: 0, duplicate: 2, kept: 2 })
     })
 
-    it('P7 時區換日: 依meta.gmtoffset換算當地交易日, UTC日期不同而當地同日者視為同一日; 正負兩種偏移各跑(W1)', function() {
-        for (let tz of [{ gmtoffset: fx.gmtoffset, openHm: fx.openHm, crossHm: fx.crossHm }, fx.tzWest]) {
+    it('P7 時區換日: UTC日期不同而當地同日者視為同一日; 正負兩種偏移, 有時區名與無時區名(依meta.gmtoffset)各跑(W1)', function() {
+        for (let [tz, named] of [[TZ, true], [TZ, false], [fx.tzWest, true], [fx.tzWest, false]]) {
             let D = '2020-01-15'
             let t1 = tsLocal(D, tz.openHm, tz)
             let t2 = tsLocal(D, tz.crossHm, tz)
@@ -187,6 +225,10 @@ describe('unit-parseChart', function() {
             assert.strictEqual(toLocalDay(t2, tz.gmtoffset), D)
             let r0 = build([{ t: t1, b: bar(21) }, { t: t2, b: bar(22) }, { t: tsLocal('2020-01-16', tz.openHm, tz), b: bar(23) }])
             r0.meta.gmtoffset = tz.gmtoffset
+            r0.meta.exchangeTimezoneName = tz.tzName
+            if (!named) {
+                delete r0.meta.exchangeTimezoneName
+            }
             let r = parseChart(r0, RANGE)
             assert.deepStrictEqual(r.rows.map((v) => v.time), [`${D}T00:00:00`, '2020-01-16T00:00:00'], String(tz.gmtoffset))
             //同日兩筆留時刻較晚者
@@ -196,10 +238,11 @@ describe('unit-parseChart', function() {
         }
     })
 
-    it('P8 meta.gmtoffset須為有限之number, 否則以0計(W1): 不轉換數字字串與物件(物件之valueOf與toString不被執行)', function() {
+    it('P8 無時區名時依meta.gmtoffset換算, 須為有限之number, 否則以0計(W1): 不轉換數字字串與物件(物件之valueOf與toString不被執行)', function() {
         //2020-01-02T03:00:00Z: 以0計為01-02, 若誤依-18000換算則為01-01
         let t = Date.parse('2020-01-02T03:00:00Z') / 1000
         let r0 = makeResult(1)
+        delete r0.meta.exchangeTimezoneName
         r0.timestamp = [t]
         let called = 0
         let evil = {
@@ -440,26 +483,205 @@ describe('unit-parseChart', function() {
 
     it('P20 事件缺date而以鍵換算日期: 只收十進位整數字串之鍵(含1970年以前之負數), 其餘之鍵略過該筆(W4)', function() {
         let range = { timeStart: '1900-01-01', timeEnd: '2026-12-31' }
+        let tzName = null
         let of = (events) => {
             let r0 = makeResult(0)
             r0.meta.gmtoffset = 0
+            r0.meta.exchangeTimezoneName = tzName
             r0.events = events
             return parseChart(r0, range)
         }
         //可換算之鍵
         let goods = [['0', '1970-01-01'], ['1577977200', '2020-01-02'], ['-252322200', '1962-01-02'], ['-1', '1969-12-31']]
-        for (let [k, date] of goods) {
-            let r = of({ dividends: { [k]: { amount: 1.5 } }, splits: { [k]: { numerator: 2, denominator: 1 } } })
-            assert.deepStrictEqual(r.dividends, [{ date, amount: 1.5 }], k)
-            assert.deepStrictEqual(r.splits, [{ date, numerator: 2, denominator: 1, splitRatio: '2:1' }], k)
+        let bads = ['', '   ', '0x10', '0b11', ' 16 ', '16\n', '+16', '1e3', '16.5', '16.', '.5', '1_000', '-', '--5', 'Infinity', 'abc', String.fromCharCode(0xff11, 0xff16)]
+        //無時區名(依gmtoffset)與有時區名兩路各跑
+        for (tzName of [null, 'UTC', 'Etc/UTC']) {
+            for (let [k, date] of goods) {
+                let r = of({ dividends: { [k]: { amount: 1.5 } }, splits: { [k]: { numerator: 2, denominator: 1 } } })
+                assert.deepStrictEqual(r.dividends, [{ date, amount: 1.5 }], `${tzName} ${k}`)
+                assert.deepStrictEqual(r.splits, [{ date, numerator: 2, denominator: 1, splitRatio: '2:1' }], `${tzName} ${k}`)
+            }
+            //不可換算之鍵: 該筆略過, 不影響他筆
+            for (let k of bads) {
+                let r = of({ dividends: { [k]: { amount: 1.5 }, 86400: { amount: 2.5 } }, splits: { [k]: { numerator: 2, denominator: 1 } } })
+                assert.deepStrictEqual(r.dividends, [{ date: '1970-01-02', amount: 2.5 }], `${tzName} ${JSON.stringify(k)}`)
+                assert.deepStrictEqual(r.splits, [], `${tzName} ${JSON.stringify(k)}`)
+                //有date者不看鍵
+                assert.deepStrictEqual(of({ dividends: { [k]: { amount: 1.5, date: 1577977200 } } }).dividends, [{ date: '2020-01-02', amount: 1.5 }], `${tzName} ${JSON.stringify(k)}`)
+            }
         }
-        //不可換算之鍵: 該筆略過, 不影響他筆
-        for (let k of ['', '   ', '0x10', '0b11', ' 16 ', '16\n', '+16', '1e3', '16.5', '16.', '.5', '1_000', '-', '--5', 'Infinity', 'abc', String.fromCharCode(0xff11, 0xff16)]) {
-            let r = of({ dividends: { [k]: { amount: 1.5 }, 86400: { amount: 2.5 } }, splits: { [k]: { numerator: 2, denominator: 1 } } })
-            assert.deepStrictEqual(r.dividends, [{ date: '1970-01-02', amount: 2.5 }], JSON.stringify(k))
-            assert.deepStrictEqual(r.splits, [], JSON.stringify(k))
-            //有date者不看鍵
-            assert.deepStrictEqual(of({ dividends: { [k]: { amount: 1.5, date: 1577977200 } } }).dividends, [{ date: '2020-01-02', amount: 1.5 }], JSON.stringify(k))
+    })
+
+    it('P21 日期依時區名逐筆換算: 當地午夜與開盤時刻之日線, 不論於冬季或夏季查詢(meta.gmtoffset不同), 日期皆為當地日期, 且不落在當地週末(W1)', function() {
+        //2025年之全部平日; 期望之日期即造時間戳所用之當地日期(時間戳以Intl核對)
+        let days = []
+        for (let day = '2025-01-01'; day <= '2025-12-31'; day = addDay(day, 1)) {
+            if (!isWeekend(day)) {
+                days.push(day)
+            }
+        }
+        assert.strictEqual(days.length, 261)
+        let range = { timeStart: '2024-01-01', timeEnd: '2026-12-31' }
+        let cases = [
+            //時區名, 1月之偏移, 7月之偏移
+            ['America/New_York', -18000, -14400],
+            ['Europe/London', 0, 3600],
+            ['Australia/Sydney', 39600, 36000],
+            ['Asia/Taipei', 28800, 28800],
+            ['UTC', 0, 0],
+        ]
+        for (let [exchangeTimezoneName, jan, jul] of cases) {
+            for (let hm of ['00:00', '09:30']) {
+                let secs = days.map((day) => secAt(day, hm, exchangeTimezoneName))
+                for (let gmtoffset of [jan, jul]) {
+                    let r = parseChart(resultAt(secs, { exchangeTimezoneName, gmtoffset }), range)
+                    let got = r.rows.map((v) => v.time.slice(0, 10))
+                    let label = `${exchangeTimezoneName} ${hm} ${gmtoffset}`
+                    assert.strictEqual(got.filter((day) => isWeekend(day)).length, 0, label)
+                    assert.strictEqual(got.length, days.length, label)
+                    assert.strictEqual(got.findIndex((day, i) => day !== days[i]), -1, label)
+                    assert.strictEqual(r.stats.duplicate, 0, label)
+                }
+            }
+        }
+    })
+
+    it('P22 日光節約之起迄前後各兩日: 當地午夜、換日前之最後一分鐘與開盤時刻之日期皆為當地日期(W1)', function() {
+        //2025年之起迄日
+        let cases = [
+            ['America/New_York', ['2025-03-09', '2025-11-02'], [-18000, -14400]],
+            ['Europe/London', ['2025-03-30', '2025-10-26'], [0, 3600]],
+            ['Australia/Sydney', ['2025-04-06', '2025-10-05'], [39600, 36000]],
+        ]
+        for (let [exchangeTimezoneName, changes, offs] of cases) {
+            for (let change of changes) {
+                //前提: 起迄日之前一日與後一日之午夜, 偏移確實不同
+                let offOf = (day) => Date.parse(`${day}T00:00:00Z`) / 1000 - secAt(day, '00:00', exchangeTimezoneName)
+                assert.notStrictEqual(offOf(addDay(change, -1)), offOf(addDay(change, 1)), change)
+                for (let hm of ['00:00', '09:30', '23:59']) {
+                    let days = [-2, -1, 0, 1, 2].map((k) => addDay(change, k))
+                    let secs = days.map((day) => secAt(day, hm, exchangeTimezoneName))
+                    for (let gmtoffset of offs) {
+                        let r = parseChart(resultAt(secs, { exchangeTimezoneName, gmtoffset }), { timeStart: '2025-01-01', timeEnd: '2025-12-31' })
+                        assert.deepStrictEqual(r.rows.map((v) => v.time.slice(0, 10)), days, `${exchangeTimezoneName} ${change} ${hm} ${gmtoffset}`)
+                        assert.deepStrictEqual(r.rows.map((v) => v.Open), days.map((v, i) => bar(i).o))
+                    }
+                }
+            }
+        }
+    })
+
+    it('P23 時區名缺、非字串或Intl不接受者, 日線與事件皆退回以meta.gmtoffset換算(W1、W4)', function() {
+        //2020-01-02T03:00:00Z: 依-18000為01-01, 依UTC為01-02, 依台北為01-02
+        let t = Date.parse('2020-01-02T03:00:00Z') / 1000
+        let mk = (tzName) => {
+            let r0 = resultAt([t], { gmtoffset: -18000, exchangeTimezoneName: tzName })
+            r0.events = { dividends: { [t]: { amount: 0.5, date: t } } }
+            return r0
+        }
+        for (let v of [undefined, null, '', ' ', 'x', 'Asia/Nowhere', 'EST5EDT9', 5, true, {}, ['Asia/Taipei'], { toString: () => 'Asia/Taipei' }]) {
+            let r = parseChart(mk(v), RANGE)
+            assert.deepStrictEqual(r.rows.map((x) => x.time), ['2020-01-01T00:00:00'], String(typeof v))
+            assert.deepStrictEqual(r.dividends, [{ date: '2020-01-01', amount: 0.5 }], String(typeof v))
+        }
+        let r0 = mk('x')
+        delete r0.meta.exchangeTimezoneName
+        assert.deepStrictEqual(parseChart(r0, RANGE).rows.map((x) => x.time), ['2020-01-01T00:00:00'])
+        //對照: 時區名有效者不看gmtoffset(兩者不符時取時區名); meta仍照錄來源之gmtoffset
+        let r = parseChart(mk('Asia/Taipei'), RANGE)
+        assert.deepStrictEqual(r.rows.map((x) => x.time), ['2020-01-02T00:00:00'])
+        assert.deepStrictEqual(r.dividends, [{ date: '2020-01-02', amount: 0.5 }])
+        assert.deepStrictEqual(r.meta, { currency: fx.currency, exchangeTimezoneName: 'Asia/Taipei', gmtoffset: -18000 })
+    })
+
+    it('P24 除權息與分割事件之日期與日線同一規則: 冬季查詢時夏令期間之當地午夜事件為當地日期; 期間之兩端依當地日期(W4)', function() {
+        let exchangeTimezoneName = 'America/New_York'
+        let sec = (day) => secAt(day, '00:00', exchangeTimezoneName)
+        let days = ['2025-06-30', '2025-07-01', '2025-07-31', '2025-08-01']
+        let mk = (withDate) => {
+            let r0 = resultAt([], { exchangeTimezoneName, gmtoffset: -18000 })
+            r0.events = { dividends: {}, splits: {} }
+            for (let [i, day] of days.entries()) {
+                let date = withDate ? { date: sec(day) } : {}
+                r0.events.dividends[sec(day)] = { amount: 0.1 + i, ...date }
+                r0.events.splits[sec(day)] = { numerator: 2 + i, denominator: 1, ...date }
+            }
+            return r0
+        }
+        //有date與以鍵換算兩種
+        for (let withDate of [true, false]) {
+            let r = parseChart(mk(withDate), { timeStart: '2025-07-01', timeEnd: '2025-07-31' })
+            assert.deepStrictEqual(r.dividends, [{ date: '2025-07-01', amount: 1.1 }, { date: '2025-07-31', amount: 2.1 }], String(withDate))
+            assert.deepStrictEqual(r.splits.map((v) => [v.date, v.splitRatio]), [['2025-07-01', '3:1'], ['2025-07-31', '4:1']], String(withDate))
+        }
+    })
+
+    it('P25 依時區名換算之日期與Intl逐筆相同: 1970~2037年、有無日光節約之時區, 含起迄當日與日界前後(W1)', function() {
+        let zones = ['America/New_York', 'Europe/London', 'Asia/Taipei', 'Australia/Sydney', 'Asia/Tokyo', 'Asia/Kolkata', 'America/Sao_Paulo', 'UTC']
+        let t0 = Date.UTC(1970, 0, 1) / 1000
+        let t1 = Date.UTC(2038, 0, 1) / 1000
+        for (let exchangeTimezoneName of zones) {
+            let secs = []
+            //每35小時又7分鐘一點(各時刻、各星期皆取到)
+            for (let t = t0; t < t1; t += 35 * 3600 + 420) {
+                secs.push(t)
+            }
+            //逐日之當地日界前後1秒(取數年): 以Intl找出換日之時刻
+            for (let y of [1975, 1999, 2007, 2025, 2037]) {
+                for (let t = Date.UTC(y, 0, 1) / 1000; t < Date.UTC(y + 1, 0, 1) / 1000; t += 86400) {
+                    let lo = t
+                    let hi = t + 86400
+                    let day = intlWall(lo, exchangeTimezoneName).day
+                    while (hi - lo > 1) {
+                        let mid = Math.floor((lo + hi) / 2)
+                        if (intlWall(mid, exchangeTimezoneName).day === day) {
+                            lo = mid
+                        }
+                        else {
+                            hi = mid
+                        }
+                    }
+                    secs.push(lo, hi)
+                }
+            }
+            //以事件取各時刻之日期(同日多筆不合併, 可逐筆比對)
+            let r0 = resultAt([], { exchangeTimezoneName, gmtoffset: 0 })
+            r0.events = { dividends: Object.fromEntries(secs.map((date, i) => [`k${i}`, { amount: i + 1, date }])) }
+            let r = parseChart(r0, { timeStart: '1900-01-01', timeEnd: '2100-01-01' })
+            assert.strictEqual(r.dividends.length, secs.length, exchangeTimezoneName)
+            let bad = r.dividends.filter((v) => v.date !== intlWall(secs[v.amount - 1], exchangeTimezoneName).day)
+            assert.strictEqual(bad.length, 0, `${exchangeTimezoneName} ${JSON.stringify(bad.slice(0, 3))}`)
+        }
+    })
+
+    it('P26 還原收盤陣列為空或長度與timestamp不符者視為沒有還原收盤: 日線照留, 還原收盤取收盤(W2、W3)', function() {
+        let full = makeResult(4).indicators.adjclose[0].adjclose
+        for (let adjclose of [[], full.slice(0, 3), full.slice(0, 1), [...full, 9.9]]) {
+            let r0 = makeResult(4)
+            r0.indicators.adjclose = [{ adjclose }]
+            let r = parseChart(r0, RANGE)
+            assert.deepStrictEqual(r.stats, { total: 4, invalid: 0, openBar: 0, outOfRange: 0, duplicate: 0, kept: 4 }, String(adjclose.length))
+            assert.deepStrictEqual(r.rows.map((v) => [v.AdjClose, v.CloseAdj, v.OpenAdj]), [0, 1, 2, 3].map((k) => [bar(k).c, bar(k).c, bar(k).o]), String(adjclose.length))
+        }
+        //對照: 長度相符者照用; 其中之缺值仍只剔除該日
+        let r1 = makeResult(4)
+        setAt(r1, 'adj', 2, null)
+        let r = parseChart(r1, RANGE)
+        assert.deepStrictEqual(r.rows.map((v) => v.AdjClose), [0, 1, 3].map((k) => bar(k).a))
+        assert.strictEqual(r.stats.invalid, 1)
+    })
+
+    it('P27 有時區名時, timestamp與事件之date非數字、非有限或超出可表示範圍者略過該筆, 不當成1970年(W1、W4)', function() {
+        let range = { timeStart: '1900-01-01', timeEnd: '2099-12-31' }
+        let good = tsLocal('2020-01-02')
+        let bads = [null, undefined, '0', '1577977200', true, {}, [], NaN, Infinity, -Infinity, 1e15, -1e15, 1e306]
+        let r = parseChart(resultAt([good, ...bads], {}), range)
+        assert.deepStrictEqual(r.rows.map((v) => v.time), ['2020-01-02T00:00:00'])
+        assert.strictEqual(r.stats.invalid, bads.length)
+        for (let [i, date] of bads.entries()) {
+            let r0 = resultAt([], {})
+            r0.events = { dividends: { x: { amount: 1.5, date }, y: { amount: 2.5, date: good } } }
+            assert.deepStrictEqual(parseChart(r0, range).dividends, [{ date: '2020-01-02', amount: 2.5 }], String(i))
         }
     })
 

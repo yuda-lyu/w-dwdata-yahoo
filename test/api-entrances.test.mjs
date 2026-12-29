@@ -331,6 +331,49 @@ describe('api-entrances', function() {
         assert.deepStrictEqual(await runOne(getFetchOpts, true), [...FO, 'debug', 'funLog'])
     })
 
+    it('E10 市場描述之optKeys含debug或funLog: 讀取之次序與次數不變(debug在業務鍵之後, funLog只於debug為true時才讀且在最後, 各一次); 四入口一致', async function() {
+        //W15、W21
+        let vals = { endpoint: server.url, fdData: fdRoot, timeInterval: 0, retryTimes: 0 }
+        let fnsOf = (optKeys) => {
+            let d = createDwdata({ ...fx.market, optKeys })
+            return {
+                getCode: (opt) => d.getCode('1234', opt),
+                downloadData: (opt) => d.downloadData('1234', '2020-01-02', '2020-01-03', opt),
+                saveData: (opt) => d.saveData('e10', '1234', opt),
+                syncData: (opt) => d.syncData('e10', '1234', opt),
+            }
+        }
+        let orderOf = async (fn, debug) => {
+            let order = []
+            let opt = {}
+            for (let k of ['endpoint', 'fdData', 'timeInterval', 'retryTimes', 'onTrace', 'board', 'debug', 'funLog']) {
+                Object.defineProperty(opt, k, {
+                    enumerable: true,
+                    get: () => {
+                        order.push(k)
+                        return k === 'debug' ? debug : vals[k]
+                    },
+                })
+            }
+            server.push({ status: 404, body: 'x' })
+            await fn(opt)
+            return order
+        }
+        for (let optKeys of [['funLog', 'debug', 'board'], ['board', 'funLog'], ['debug', 'board']]) {
+            for (let name of ['getCode', 'downloadData', 'saveData', 'syncData']) {
+                for (let debug of [undefined, false, true]) {
+                    server.reset()
+                    let base = await orderOf(fnsOf(['board'])[name], debug)
+                    server.reset()
+                    let got = await orderOf(fnsOf(optKeys)[name], debug)
+                    let label = `${optKeys.join()} ${name} ${debug}`
+                    assert.deepStrictEqual(got, base, label)
+                    assert.deepStrictEqual(got.slice(got.indexOf('debug')), debug === true ? ['debug', 'funLog'] : ['debug'], label)
+                }
+            }
+        }
+    })
+
     it('E9 getCode與getFetchOpts之debug警告: 前綴為「pkg 函數名」', function() {
         //W9: 執行參數無效時經funLog警告; W21: pkg為getOptReader之前綴(加函數名)
         getOptReaderReset()
@@ -350,6 +393,20 @@ describe('api-entrances', function() {
             '[w-dwdata-yahoo-test getCode] invalid opt.n: must be a non-negative integer, using default 1',
             '[w-dwdata-yahoo getFetchOpts] invalid opt.retryTimes: must be a non-negative integer, using default 3',
         ])
+        getOptReaderReset()
+    })
+
+    it('E11 downloadData、saveData、syncData之debug警告: 前綴各為「pkg 函數名」', async function() {
+        //W9、W21; 執行參數無效時之警告標明由哪個入口發出
+        getOptReaderReset()
+        let logs = []
+        let opt = { endpoint: server.url, fdData: fdRoot, timeInterval: 0, retryTimes: 0, useShowLog: 'bad', debug: true, funLog: (m) => logs.push(m) }
+        let d = createDwdata(fx.market)
+        server.push({ status: 404, body: 'x' }, { status: 404, body: 'x' })
+        await d.downloadData('1234', '2020-01-02', '2020-01-03', opt)
+        await d.saveData('e11', '1234', opt)
+        d.syncData('e11', '1234', opt)
+        assert.deepStrictEqual(logs, ['downloadData', 'saveData', 'syncData'].map((fn) => `[${fx.pkg} ${fn}] invalid opt.useShowLog: must be a boolean, using default false`))
         getOptReaderReset()
     })
 

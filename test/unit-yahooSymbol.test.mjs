@@ -308,7 +308,7 @@ describe('unit-yahooSymbol', function() {
         }
     })
 
-    it('Y10 normalizeSymbol所拋之值: 他realm之Error與各種Error皆原樣拋出; 非Error者(含具message與name之類別實例、判定即拋錯者)改拋固定訊息', function() {
+    it('Y10 normalizeSymbol所拋之值: 他realm之Error與各種Error皆原樣拋出(含具字串message與name之類別實例, 同wsemi之isErr); 非Error者(含判定即拋錯者)改拋固定訊息', function() {
         //W21; 市場描述可為他realm之物件(Y3), 其拋出之Error亦原樣拋出
         let throwing = (v) => createDwdata(mkt({
             normalizeSymbol: () => {
@@ -329,23 +329,73 @@ describe('unit-yahooSymbol', function() {
         //整個市場描述皆來自他realm
         let realm = vm.runInNewContext('({ pkg: "w-realm", normalizeSymbol: () => { throw new Error("invalid symbol: realm market") } })')
         assert.throws(() => createDwdata(realm).getCode('AAPL'), (err) => err.message === 'invalid symbol: realm market')
-        //非Error者
+        //自訂之錯誤類別(未繼承Error而具字串message與name): 視同Error
         class Like {
 
             constructor() {
                 this.name = 'Like'
-                this.message = 'SECRET'
+                this.message = 'invalid symbol: like'
             }
 
         }
+        let like = new Like()
+        assert.throws(() => throwing(like).getCode('AAPL'), (err) => err === like)
+        //非Error者
         let tagThrows = {}
         Object.defineProperty(tagThrows, Symbol.toStringTag, {
             get: () => {
                 throw new Error('SECRET')
             },
         })
-        for (let [k, v] of [new Like(), revoked(), tagThrows, vm.runInNewContext('({ message: "SECRET" })')].entries()) {
+        for (let [k, v] of [revoked(), tagThrows, vm.runInNewContext('({ message: "SECRET" })')].entries()) {
             assert.throws(() => throwing(v).getCode('AAPL'), (err) => err instanceof Error && err.message === 'invalid symbol: must be a valid symbol', `case ${k}`)
+        }
+    })
+
+    it('Y11 normalizeSymbol所拋之值: 判定不受Symbol.toStringTag左右; 標籤為Error之一般物件改拋固定訊息, 他realm之Error子類另定標籤者原樣拋出; 四入口一致', async function() {
+        //W21
+        let opt = { endpoint: 'http://127.0.0.1:9/', retryTimes: 0, timeInterval: 0, fdData: './test/_tmp/unit-yahooSymbol' } //本機且為fetch禁用之埠: 未拒絕時亦不連外
+        let marketOf = (v) => createDwdata(mkt({
+            normalizeSymbol: () => {
+                throw v
+            },
+        }))
+        let callAll = async (d) => {
+            let errs = []
+            for (let fn of [
+                () => d.getCode('AAPL', opt),
+                () => d.downloadData('AAPL', '2020-01-01', '2020-01-02', opt),
+                () => d.saveData('y11', 'AAPL', opt),
+                () => d.syncData('y11', 'AAPL', opt),
+            ]) {
+                try {
+                    await fn()
+                }
+                catch (err) {
+                    errs.push(err)
+                }
+            }
+            return errs
+        }
+        //標籤為'Error'之一般物件(無論有無message)
+        for (let v of [{ [Symbol.toStringTag]: 'Error' }, { [Symbol.toStringTag]: 'Error', message: 'SECRET', name: 'Error' }]) {
+            let errs = await callAll(marketOf(v))
+            assert.strictEqual(errs.length, 4)
+            for (let err of errs) {
+                assert.ok(err !== v && err instanceof Error)
+                assert.strictEqual(err.message, 'invalid symbol: must be a valid symbol')
+            }
+        }
+        //他realm之Error子類另定標籤(資料屬性或存取器)
+        for (let code of [
+            'class E extends Error { constructor(m) { super(m); this[Symbol.toStringTag] = "Custom" } }; new E("invalid symbol: tagged")',
+            'class E extends Error { get [Symbol.toStringTag]() { return "Custom" } }; new E("invalid symbol: tagged")',
+        ]) {
+            let e = vm.runInNewContext(code)
+            assert.strictEqual(e instanceof Error, false) //前提: 確為他realm者
+            let errs = await callAll(marketOf(e))
+            assert.strictEqual(errs.length, 4)
+            assert.ok(errs.every((err) => err === e))
         }
     })
 

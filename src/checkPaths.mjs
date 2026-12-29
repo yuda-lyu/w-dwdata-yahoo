@@ -23,14 +23,14 @@ let checkName = (name) => {
 
 
 /**
- * 讀取opt.fdData(決定寫入目標之嚴格鍵；內部使用)：以wsemi之rd.strictPath讀取(判定同chkPath之{ nonBlank: true })；undefined與null視為未給(用'./data')；給了而無效或讀取拋錯即拋，不改用預設(改用預設會使資料寫到使用端未預期之處)。訊息為wsemi之分層訊息(不帶輸入值)：非字串、空字串或讀取拋錯為'invalid opt.fdData: must be a non-empty string'；含NUL為'invalid opt.fdData: must not contain a NUL character'；純空白(含全形空白等)為'invalid opt.fdData: must be a non-blank string'；路徑之任一段為純空白為'invalid opt.fdData: must not contain a blank path segment'；opt非一般物件或不可讀為'invalid opt: must be a readable object'。
+ * 讀取opt.fdData(決定寫入目標之嚴格鍵；內部使用)：以wsemi之rd.strictPath讀取(判定同chkPath之{ nonBlank: true, winName: true })；undefined與null視為未給(用'./data')；給了而無效或讀取拋錯即拋，不改用預設(改用預設會使資料寫到使用端未預期之處)。訊息為wsemi之分層訊息(不帶輸入值)：非字串、空字串或讀取拋錯為'invalid opt.fdData: must be a non-empty string'；含NUL為'invalid opt.fdData: must not contain a NUL character'；純空白(含全形空白等)為'invalid opt.fdData: must be a non-blank string'；路徑之任一段為純空白為'invalid opt.fdData: must not contain a blank path segment'；於Windows，路徑之任一段為不含副檔名之保留裝置名(如'con')或尾端為點或半形空白為'invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space'(寫檔必失敗，故於下載前即拒)；opt非一般物件或不可讀為'invalid opt: must be a readable object'。
  *
  * @function readFdData
  * @param {Function} rd - wsemi之getOptReader之回傳
  * @returns {String} 回傳根資料夾路徑
  */
 let readFdData = (rd) => {
-    return rd.strictPath('fdData', FD_DATA, { nonBlank: true })
+    return rd.strictPath('fdData', FD_DATA, { nonBlank: true, winName: true })
 }
 
 

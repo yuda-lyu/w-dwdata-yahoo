@@ -41,7 +41,7 @@ let fixture = {
     openHm: '09:00', //當地開盤時刻(合成之時間戳用)
     crossHm: '01:00', //當地之凌晨時刻, 其UTC日期與當地日期不同(時區換日之測試)
     //另一組時區(負偏移): 當地晚間之UTC日期為次日
-    tzWest: { gmtoffset: -18000, openHm: '09:30', crossHm: '21:00' },
+    tzWest: { gmtoffset: -18000, tzName: 'America/New_York', openHm: '09:30', crossHm: '21:00' },
     //請求網址中之代號段: [使用者給之代號, 網址路徑中之代號(已經encodeURIComponent)]
     urlCases: [['1234', '1234.TA'], ['1234.ta', '1234.TA'], ['5678.TB', '5678.TB'], ['^tix', '%5ETIX']],
     badSymbol: 'AAPL', //測試市場之格式不合之代號

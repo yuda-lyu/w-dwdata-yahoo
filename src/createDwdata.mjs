@@ -1,7 +1,8 @@
 import path from 'path'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isErr from 'wsemi/src/isErr.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
-import { rejectOpt, makeView } from './opts.mjs'
+import { makeView } from './opts.mjs'
 import { toYahooSymbol } from './yahooSymbol.mjs'
 import { checkName, fileNameOf } from './checkPaths.mjs'
 import { DOWNLOAD_KEYS, checkTimes, readDownloadStrict, readDownloadRun, downloadDataDetail } from './downloadData.mjs'
@@ -72,19 +73,8 @@ let checkMarket = (market) => {
 }
 
 
-//isThrownErr, normalizeSymbol所拋之值是否為Error(含他realm之Error: 市場描述可來自他realm); 判定即拋錯者(如已撤銷之Proxy)視為非Error. 刻意不用wsemi之isErr: 其亦收具字串message與name之類別實例, 而非Error之值須改拋固定訊息
-let isThrownErr = (v) => {
-    try {
-        return v instanceof Error || Object.prototype.toString.call(v) === '[object Error]'
-    }
-    catch (err) {
-        return false
-    }
-}
-
-
 /**
- * 以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者(含他realm之Error)原樣拋出(其訊息由市場描述負責，固定且不帶值)，拋非Error之值者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'(誤回傳Promise者亦同，其拒絕標記為已處理)。
+ * 以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者原樣拋出(其訊息由市場描述負責，固定且不帶值；判定為wsemi之isErr，含他realm之Error與具字串message與name之類別實例)，拋其他值(含判定不出者)者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'(誤回傳Promise者亦同，其拒絕標記為已處理)。
  *
  * @function normalizeCode
  * @param {Object} m - checkMarket之回傳
@@ -99,7 +89,7 @@ let normalizeCode = (m, symbol, view) => {
         r = f(symbol, view)
     }
     catch (err) {
-        if (isThrownErr(err)) {
+        if (isErr(err)) {
             throw err
         }
         throw new Error('invalid symbol: must be a valid symbol')
@@ -117,9 +107,13 @@ let normalizeCode = (m, symbol, view) => {
 }
 
 
-//keysOf, 快照之鍵: 該入口所讀之核心鍵加市場專屬之鍵; 不含debug與funLog(由getOptReader於各鍵之後讀取, funLog只於debug為true時才讀)
+//RESERVED_KEYS, 由getOptReader自行讀取之鍵(debug於各鍵之後, funLog只於debug為true時)
+let RESERVED_KEYS = ['debug', 'funLog']
+
+
+//keysOf, 快照之鍵: 該入口所讀之核心鍵加市場專屬之鍵; 市場之optKeys含保留鍵者於此濾除(預讀會使funLog於debug非true時亦被讀, 且早於其他鍵)
 let keysOf = (m, base) => {
-    return [...new Set([...base, ...m.optKeys])]
+    return [...new Set([...base, ...m.optKeys])].filter((k) => !RESERVED_KEYS.includes(k))
 }
 
 
@@ -162,8 +156,7 @@ let readCode = (m, symbol, opt) => {
  * @returns {Object} 回傳凍結之設定 { code, timeStart, timeEnd, endpoint, useEvents, useOpenBar, userAgent, useShowLog, fo, onTrace }
  */
 let readDownload = (m, symbol, timeStart, timeEnd, opt) => {
-    let rd = readerOf(m, 'downloadData', opt, DOWNLOAD_KEYS)
-    rejectOpt(rd)
+    let rd = readerOf(m, 'downloadData', opt, DOWNLOAD_KEYS).assertOpt()
     let code = codeOf(m, symbol, rd)
     checkTimes(timeStart, timeEnd)
     let st = readDownloadStrict(rd)
@@ -184,8 +177,7 @@ let readDownload = (m, symbol, timeStart, timeEnd, opt) => {
  * @returns {Object} 回傳凍結之設定 { name, code, endpoint, useEvents, useOpenBar, dayStart, fp, userAgent, useShowLog, fo, onTrace, timeSyncInterval }
  */
 let readSave = (m, fn, name, symbol, opt) => {
-    let rd = readerOf(m, fn, opt, fn === 'syncData' ? SYNC_KEYS : SAVE_KEYS)
-    rejectOpt(rd)
+    let rd = readerOf(m, fn, opt, fn === 'syncData' ? SYNC_KEYS : SAVE_KEYS).assertOpt()
     checkName(name)
     let code = codeOf(m, symbol, rd)
     let st = readDownloadStrict(rd)
@@ -202,7 +194,7 @@ let readSave = (m, fn, name, symbol, opt) => {
 
 /**
  * 依市場描述建立下載、存檔、同步與取代號之函數(工廠；市場描述無效時同步拋錯)。
- * 市場描述 market 為 { pkg, optKeys, normalizeSymbol }：pkg為套件名(警告訊息之前綴)；optKeys為市場專屬之opt鍵名陣列(可省略)；normalizeSymbol(symbol, view)把使用者給之代號轉為資料來源所用之代號(格式不合時自拋Error，訊息固定且不帶值)，view.rd與view.strict讀同一份opt之快照(只能讀optKeys所列之鍵)。核心另驗其回傳須合通用之Yahoo代號規則且已大寫。
+ * 市場描述 market 為 { pkg, optKeys, normalizeSymbol }：pkg為套件名(警告訊息之前綴)；optKeys為市場專屬之opt鍵名陣列(可省略；'debug'與'funLog'為保留鍵，列入者仍依其原本之讀取時機)；normalizeSymbol(symbol, view)把使用者給之代號轉為資料來源所用之代號(格式不合時自拋Error，訊息固定且不帶值)，view.rd與view.strict讀同一份opt之快照(只能讀optKeys所列之鍵)。核心另驗其回傳須合通用之Yahoo代號規則且已大寫。
  * opt(V4丙)：undefined與null視為未給；opt以wsemi之getOptReader讀取(只讀一般物件之自有屬性，用到之各鍵於入口各讀一次存為快照，之後只讀快照)。downloadData、saveData、syncData有決定下載來源、資料口徑或寫入目標之嚴格鍵，於最前拒非一般物件或不可讀之opt(拋或reject'invalid opt: must be a readable object')；getCode之核心無嚴格鍵，此時視為未給(市場描述以view.strict讀其專屬鍵者亦拒)。
  *
  * @function createDwdata
@@ -245,9 +237,9 @@ let createDwdata = (market) => {
     /**
      * 下載指定代號於指定期間(含兩端)之日線，並依除權息與分割還原價格。
      * 資料來源為公開之圖表介面(非官方介面，無服務保證，格式與可用性可能不預告改變)，只送出代號與期間，不需金鑰；以Node內建之fetch請求。
-     * 各列之日期為交易所當地之交易日。價格之意義：Open、High、Low、Close為已依分割調整(未依除權息調整)之價格，AdjClose為再依除權息調整之收盤，OpenAdj、HighAdj、LowAdj、CloseAdj為各價乘以(AdjClose/Close)之還原價(CloseAdj恆等於AdjClose)。還原價會隨日後之除權息回溯改變，詳見README。
+     * 各列之日期為交易所當地之交易日(依來源所附之時區名逐筆換算，含日光節約)。價格之意義：Open、High、Low、Close為已依分割調整(未依除權息調整)之價格，AdjClose為再依除權息調整之收盤，OpenAdj、HighAdj、LowAdj、CloseAdj為各價乘以(AdjClose/Close)之還原價(CloseAdj恆等於AdjClose)。還原價會隨日後之除權息回溯改變，詳見README。
      * 清理規則：開高低收或還原收盤有缺或非正之日剔除；同一交易日有多筆時留最後一筆；日期嚴格遞增；尚未收盤之當日列預設剔除(opt.useOpenBar為true時保留)。
-     * 請求失敗時重試(預設3次，間隔1、3、9秒)：連線錯誤、逾時、HTTP 5xx、429(有Retry-After且不超過opt.timeRetryMax時依之)、403、HTTP 2xx而回應不合格式、轉址至與endpoint不同源之網址；400與其餘4xx不重試。任兩次請求之送出於同一行程內至少相隔opt.timeInterval毫秒(預設700)。
+     * 請求失敗時重試(預設3次，間隔1、3、9秒)：連線錯誤、逾時、HTTP 5xx、429(有Retry-After且不超過opt.timeRetryMax時依之)、403、HTTP 2xx而回應不合格式、轉址至與endpoint不同源之網址；400與其餘4xx不重試。任兩次請求之送出於同一行程之同一執行緒內至少相隔opt.timeInterval毫秒(預設700；worker_threads之各執行緒各自節制)。
      * 回傳：成功時為日線陣列(期間內無交易日、代號無資料、期間在未來等無資料者為空陣列[])；請求失敗(重試後仍失敗、回應不合格式、參數被來源拒絕)時為undefined(並以console.log印出原因)；opt本身、必須參數(代號、timeStart、timeEnd)或下載來源與決定資料口徑之選項無效時reject(先於任何連網，訊息不帶輸入值)。
      *
      * @async
@@ -261,13 +253,13 @@ let createDwdata = (market) => {
      * @param {String} [opt.endpoint='https://query1.finance.yahoo.com/v8/finance/chart/'] - 圖表介面之網址(含到chart/，供測試或鏡像)；給了而非http或https網址、含帳密、'?'、'#'、空白、控制字元或反斜線即拒；使用之值為解析後之來源加路徑(補結尾之'/')
      * @param {String} [opt.userAgent='Mozilla/5.0'] - 請求之User-Agent(1~256個可見之ASCII字元與空白，首尾非空白)；無效改用預設
      * @param {Integer} [opt.retryTimes=3] - 請求失敗後之重試次數(非負整數，上限4294967295)，0代表不重試
-     * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(非負整數，上限2147483647)，每次等待不超過timeRetryMax
+     * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(非負整數，上限2147483647)，每次等待不超過timeRetryMax；429附Retry-After者改等其秒數(timeRetry為0時亦同)
      * @param {Integer} [opt.timeRetryMax=60000] - 每次等待之上限毫秒數(非負整數，上限2147483647)，429之Retry-After超過此值時不再重試
      * @param {Integer} [opt.timeRequest=30000] - 單一請求之逾時毫秒數(1~300000，自送出至收完回應)
      * @param {Integer} [opt.timeInterval=700] - 任兩次請求送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制
-     * @param {Boolean} [opt.useShowLog=false] - 是否顯示重試與結果之log
+     * @param {Boolean} [opt.useShowLog=false] - 是否顯示重試、回應不合格式與結果之log(請求失敗與寫檔失敗之訊息恆印出)
      * @param {Function} [opt.onTrace=null] - 請求過程之觀察回調 (e)=>{}，e為凍結之事件物件 { type, ... }，type為'gate'、'attempt'、'result'、'retry'、'done'，供測試與診斷，拋錯忽略
-     * 執行參數(userAgent、useShowLog與重試逾時之選項)：undefined與null視為未給(用預設)，給了而無效(非整數、Infinity、'0x10'、負數、超出範圍、讀取拋錯等)改用預設，不拋錯；整數類接受數字字串並轉為數值(如'3'即3)；opt.debug為true時另警告(不含輸入值)。
+     * 執行參數(userAgent、useShowLog、onTrace與重試逾時之選項)：undefined與null視為未給(用預設)，給了而無效(非整數、Infinity、'0x10'、負數、超出範圍、讀取拋錯等)改用預設，不拋錯；整數類接受數字字串並轉為數值(如'3'即3)；opt.debug為true時另警告(不含輸入值)。
      * 另依市場有其他選項，見各市場套件之README。
      * @returns {Promise} 回傳Promise，resolve回傳日線陣列(或useEvents為true時之物件)，請求失敗時為undefined
      */
@@ -280,7 +272,7 @@ let createDwdata = (market) => {
     /**
      * 下載指定代號自起日至今之全部日線，並整檔覆寫存為一個JSON檔：<opt.fdData>/<name>/<檔名>，檔名為'<代號>.json'(代號為資料來源所用之代號，見getCode)；代號之第一段為Windows保留裝置名者(如'CON'、'CON.DE')加前綴'_'(如'_CON.json')，回傳之fp為實際之路徑。
      * 每次呼叫皆重新下載自opt.dayStart至今之全部日線再以暫存檔加改名之方式整檔覆寫(原子寫入，中途中止時仍為原內容或完整新內容)，不追加、不續傳：還原價(AdjClose與各Adj欄)隨每次新的除權息而回溯改變(其前之全部日期之值皆變)，追加會使同一檔內混存不同口徑之還原價；重跑不會有重複列。
-     * 只有下載成功且有日線時才寫檔：無資料(代號無資料、期間無交易日)不寫檔、不覆蓋既有檔；請求失敗不寫檔、不覆蓋既有檔。opt本身、必須參數(name、symbol)與下載來源、決定資料口徑、寫入目標之選項無效即reject(先於任何連網、建夾、寫檔)；寫檔失敗以console.log印出而不拋(status為'failed'、kind為'saveError')。
+     * 只有下載成功且有日線時才寫檔：無資料(代號無資料、期間無交易日)不寫檔、不覆蓋既有檔；請求失敗不寫檔、不覆蓋既有檔。opt本身、必須參數(name、symbol)與下載來源、決定資料口徑、寫入目標之選項無效即reject(先於任何連網、建夾、寫檔)；寫檔失敗以console.log印出檔案路徑與原因之代碼而不拋(status為'failed'、kind為'saveError')。
      * 檔案內容為JSON：{ v, code, currency, exchangeTimezoneName, gmtoffset, dayStart, dayEnd, fetchedAt, rows, dividends, splits }；rows為日線(同downloadData)，dividends與splits為期間內之除權息與分割事件；dayEnd為本次請求之迄日(UTC之明日，涵蓋當地之今日)，fetchedAt為ISO時刻(本次請求之時刻)。
      *
      * @async
@@ -289,7 +281,7 @@ let createDwdata = (market) => {
      * @param {String} symbol - 代號(格式依市場，見getCode)
      * @param {Object} [opt={}] - 可選設定參數，須為一般物件(undefined與null視為未給)
      * @param {String} [opt.dayStart='1900-01-01'] - 起日，格式為'YYYY-MM-DD'；給了而無效即拒；預設即來源可回應之最早日(下載全部歷史)
-     * @param {String} [opt.fdData='./data'] - 儲存之根資料夾路徑(非空字串、不含NUL、路徑本身與其任一段不為純空白，判定同wsemi之chkPath之nonBlank)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
+     * @param {String} [opt.fdData='./data'] - 儲存之根資料夾路徑(非空字串、不含NUL、路徑本身與其任一段不為純空白；於Windows另不收任一段為不含副檔名之保留裝置名或尾端為點或半形空白者；判定同wsemi之chkPath之nonBlank與winName)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
      * 其餘選項同downloadData(endpoint、useOpenBar、userAgent、retryTimes、timeRetry、timeRetryMax、timeRequest、timeInterval、useShowLog、onTrace；useEvents不影響存檔，檔案恆含事件)，另依市場有其他選項。
      * @returns {Promise} 回傳Promise，resolve回傳物件 { status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }：status為'saved'(已寫檔)、'nodata'(無資料，未寫檔)或'failed'(請求或寫檔失敗，未寫檔或寫檔失敗)；kind見requestChart(另有'saveError')；halted為true時批次呼叫者應停止後續請求(429或403用盡重試)；fp為檔案之絕對路徑；n為日線列數，first與last為首末列之日期'YYYY-MM-DD'(無則為null)，nDividends與nSplits為事件筆數；參數無效時reject
      */

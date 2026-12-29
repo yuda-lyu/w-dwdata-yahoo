@@ -26,7 +26,7 @@ Yahoo圖表端點日線下載、清理、還原、落檔與同步之共用核心
 | --- | --- | --- |
 | WDwdataYahoo |  | 以通用之Yahoo代號規則建立下載、存檔、同步與取代號之函數(核心單獨使用；無市場專屬之選項)。 |
 | checkMarket | market | 檢測市場描述並取其快照(內部使用；工廠同步拋錯)。market須為一般物件(wsemi之isPlainObj：原型為Object.prototype或null，含他realm之原生Object原型；判型即拋錯之已撤銷之Proxy亦拒)，pkg、optKeys、normalizeSymbol各為自有之資料屬性(不讀繼承鍵；讀取拋錯、存取器、已撤銷之Proxy皆拋'invalid market: must be a readable object')，各讀一次後凍結。 |
-| normalizeCode | m, symbol, view | 以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者(含他realm之Error)原樣拋出(其訊息由市場描述負責，固定且不帶值)，拋非Error之值者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'(誤回傳Promise者亦同，其拒絕標記為已處理)。 |
+| normalizeCode | m, symbol, view | 以市場描述之normalizeSymbol轉換代號並另驗其回傳(內部使用)：normalizeSymbol不帶接收者同步呼叫；拋Error者原樣拋出(其訊息由市場描述負責，固定且不帶值；判定為wsemi之isErr，含他realm之Error與具字串message與name之類別實例)，拋其他值(含判定不出者)者改拋'invalid symbol: must be a valid symbol'；回傳須為原始字串且合通用之Yahoo代號規則並已大寫(冪等)，否則拋'invalid market.normalizeSymbol: must return a normalized Yahoo symbol'(誤回傳Promise者亦同，其拒絕標記為已處理)。 |
 | readCode | m, symbol, opt | getCode之檢測與轉換(內部使用)：代號(含市場專屬之鍵)。核心無嚴格鍵，故opt非一般物件或不可讀時依V4丙視為未給(不拒)；市場描述以view.strict讀其專屬鍵時，即經rd.strict拒'invalid opt: must be a readable object'。 |
 | readDownload | m, symbol, timeStart, timeEnd, opt | downloadData之檢測與快照(內部使用；無效即拋)：opt本身(非一般物件或不可讀即拒) → 代號(含市場專屬之鍵) → timeStart、timeEnd → 嚴格鍵(endpoint、useEvents、useOpenBar) → 執行參數。 |
 | readSave | m, fn, name, symbol, opt | saveData與syncData之檢測與快照(內部使用；無效即拋)：opt本身(非一般物件或不可讀即拒) → name → 代號(含市場專屬之鍵) → 嚴格鍵(endpoint、useEvents、useOpenBar、dayStart、fdData) → 執行參數(syncData另有timeSyncInterval)；檔案之路徑於此時即轉為絕對路徑。 |
@@ -132,11 +132,11 @@ server.close()
 | 鍵 | 規則 | 無效時(工廠同步拋錯) |
 |---|---|---|
 | `pkg` | 套件名，`/^[a-z0-9][a-z0-9-]{0,48}$/`，為 `opt.debug` 警告之前綴 | `invalid market.pkg: must be a lowercase package name of at most 49 characters` |
-| `optKeys` | 市場專屬之 opt 鍵名陣列(可省略，即 `[]`)，核心一併納入 opt 之快照 | `invalid market.optKeys: must be an array of non-empty strings` |
+| `optKeys` | 市場專屬之 opt 鍵名陣列(可省略，即 `[]`)，核心一併納入 opt 之快照；`debug`、`funLog` 為保留鍵，列入者之讀取時機不變(見〈Options〉) | `invalid market.optKeys: must be an array of non-empty strings` |
 | `normalizeSymbol(symbol, view)` | 把使用者給之代號轉為資料來源所用之代號；同步、不帶接收者呼叫；格式不合時自拋 `Error`(訊息固定、不帶值) | `invalid market.normalizeSymbol: must be a function` |
 
 - `view.rd(key, def, check, desc, defDesc)`(wsemi `getOptReader` 之讀取函數，另有 `view.rd.int`、`view.rd.read`、`view.rd.status`、`view.rd.opt`、`view.rd.debug`、`view.rd.funLog`；執行參數：無效或讀取拋錯改用預設)與 `view.strict(key, def, check, desc)`(即 `rd.strict`；決定資料口徑：未給用預設，讀取拋錯或給了而無效即拋 `invalid opt.<key>: must be <desc>`，`opt` 非一般物件或不可讀即拋 `invalid opt: must be a readable object`)讀入口之同一份 opt 之快照；只能讀 `optKeys` 所列之鍵，讀其他鍵即拋 `invalid market.optKeys: must include every key read by normalizeSymbol`。
-- `normalizeSymbol` 拋 `Error` 者(含他 realm 之 `Error`)原樣拋出；拋非 `Error` 之值者改拋 `invalid symbol: must be a valid symbol`。
+- `normalizeSymbol` 拋 `Error` 者原樣拋出；拋其他值者改拋 `invalid symbol: must be a valid symbol`。判定同 wsemi `isErr`：含他 realm 之 `Error`，以及具字串 `message` 與 `name` 之類別實例；判定時拋錯之值(如已撤銷之 Proxy)視為非 `Error`。
 - 回傳另驗：須為原始字串、合通用之 Yahoo 代號規則且已大寫(冪等)，否則拋 `invalid market.normalizeSymbol: must return a normalized Yahoo symbol`(市場描述之錯不靜默送出或寫成檔名)；誤寫成 async 者回傳 Promise，亦拋此訊息，該 Promise 之拒絕標記為已處理，不成為未處理之拒絕。
 - 市場套件之 dist 內嵌本核心；本核心之修正須待市場套件重建發布，才到達以其 `main`(dist)引用者。
 
@@ -157,7 +157,7 @@ server.close()
 
 - 以 Node 內建之 `fetch` 送出 `GET`(實測 Node 24.22.1)，不依賴 axios。送出之標頭：`User-Agent`(預設 `Mozilla/5.0`，`opt.userAgent` 可改，須為 1 ~ 256 個可見之 ASCII 字元與空白且首尾非空白，否則改用預設)、`Accept: application/json`；另有 fetch 自帶之 `accept-encoding: gzip, deflate`、`accept-language: *`、`sec-fetch-mode: cors`(不另設)。
 - 回應不看 `Content-Type` 一律試解析 JSON(gzip、BOM 皆可)；單一請求之逾時(`opt.timeRequest`)涵蓋標頭與本體。
-- **轉址**：跟隨 301、302、303、307、308(至多 20 次，超過者為連線錯誤而重試)；300 不跟隨。**轉址後之最終網址須與 `endpoint` 同源**(協定、主機、埠)，不同源者判為回應不合格式(`invalid response` 並重試)，不取用他處之資料；同一次嘗試內之各跳不再經節制。
+- **轉址**：跟隨 301、302、303、307、308(至多 20 次，超過者為連線錯誤而重試)；300 不跟隨。**轉址後之最終網址須與 `endpoint` 同源**(協定、主機、埠)，不同源者判為回應不合格式(`kind` 為 `invalidResponse`，並重試)，不取用他處之資料；同一次嘗試內之各跳不再經節制。
 - **代理**：Node 內建之 `fetch` 不讀 `HTTP_PROXY`、`HTTPS_PROXY`；要經代理者以 `NODE_USE_ENV_PROXY=1`(或 `--use-env-proxy`)啟動 Node(HTTP 端點經代理已觀察；HTTPS 經代理未驗證)。使用端以 `setGlobalDispatcher` 換掉全域之 dispatcher 時，行為(逾時、連線)隨之改變。
 - **Fetch 禁用之埠**(如 6000)：`endpoint` 指向此類埠時必定連線失敗(重試後回 `undefined`)，請改用其他埠。
 
@@ -167,13 +167,13 @@ server.close()
 
 | 欄位 | 意義 |
 |---|---|
-| `time` | 交易所當地之交易日，`YYYY-MM-DDT00:00:00`(由來源時刻加回應之 `meta.gmtoffset` 換算) |
+| `time` | 交易所當地之交易日，`YYYY-MM-DDT00:00:00`(由來源時刻依交易所之時區名逐筆換算，見〈Time range and day boundary〉) |
 | `Open`、`High`、`Low`、`Close` | 來源之價格：**已依分割調整、未依除權息調整**。`High` 取 max(最高, 開, 收)、`Low` 取 min(最低, 開, 收) |
 | `Volumn` | 成交量(拼法沿用既有套件；缺值或負值以 0 計) |
 | `AdjClose` | 來源之還原收盤：再依除權息調整 |
 | `OpenAdj`、`HighAdj`、`LowAdj`、`CloseAdj` | 還原價 = 各價 × (`AdjClose` ÷ `Close`)；`CloseAdj` 恆等於 `AdjClose` |
 
-清理規則：開高低收或還原收盤有缺(null)、非 number、非有限或不為正之日剔除；最高小於最低之日剔除；還原之開高低溢位或下溢(非正之有限數字)之日剔除；同一交易日有多筆時依時刻留最後一筆(先剔除無效者)；來源無還原收盤陣列時還原收盤取收盤；尚未收盤之當日列預設剔除(`opt.useOpenBar: true` 保留)。不對數值四捨五入。
+清理規則：開高低收或還原收盤有缺(null)、非 number、非有限或不為正之日剔除；最高小於最低之日剔除；還原之開高低溢位或下溢(非正之有限數字)之日剔除；同一交易日有多筆時依時刻留最後一筆(先剔除無效者)；來源無還原收盤陣列，或其長度與 `timestamp` 不同(含空陣列)時，還原收盤取收盤；尚未收盤之當日列預設剔除(`opt.useOpenBar: true` 保留)。不對數值四捨五入。
 
 ## Adjusted prices and retroactive change
 
@@ -186,7 +186,9 @@ server.close()
 ## Time range and day boundary
 
 - `downloadData(symbol, timeStart, timeEnd, opt)` 之 `timeStart`、`timeEnd` 為 `YYYY-MM-DD`，以**交易所當地之日期**比較，含兩端，`timeStart` 不得晚於 `timeEnd`，無效即拒。請求之期間前後各放寬(起日前 1 天、迄日後 2 天)後再依當地日期篩選。早於 1900-01-01 之起日視同 1900-01-01。
-- 換日依回應之 `meta.gmtoffset`(請求當下之偏移；須為有限之 number 且在 ±18 小時內，否則以 0 計)，不依各日期之夏令時間逐日換算：日線之時刻為開盤時刻，與午夜相隔數小時，不受影響。此為假設：已以獨立資料逐日對拍台股與美股權益類(如 `2603.TW`、`AAPL`、`BRK-B` 全史)無差異；外匯、期貨等 24 小時交易之標的未驗證。
+- 換日依回應之 `meta.exchangeTimezoneName`(交易所之 IANA 時區名)逐筆換算：各筆之偏移依其時刻(含日光節約)，日線與除權息、分割事件同一規則，故日期與查詢之季節無關。
+- 時區名缺、非字串或 `Intl` 不接受者，改以 `meta.gmtoffset`(請求當下之偏移；須為有限之 number 且在 ±18 小時內，否則以 0 計)換算全部日期；此時以當地午夜為時間戳之標的，偏移與請求當下不同之期間，日期可能差一日。
+- 驗證範圍：台股與美股權益類(如 `2603.TW`、`AAPL`、`BRK-B` 全史)曾以獨立資料逐日對拍無差異(其時間戳為開盤時刻，以時區名或以偏移換算之日期相同)；外匯、期貨等以當地午夜為時間戳者，以合成資料與實際之回應(`EURUSD=X`、`GC=F`，2026 年 3、6、7 月，於 12 月查詢)另以 `Intl` 逐日換算核對，日期與收盤價皆相同且無落在週末者；未以其他來源之日線對拍。
 
 ## Return values and errors
 
@@ -199,14 +201,14 @@ server.close()
 
 ## Retry and rate limit
 
-- **請求間隔**：同一行程內任兩次請求(含重試)之送出至少相隔 `opt.timeInterval` 毫秒(預設 700；0 為不節制)。節制之狀態存於 `globalThis[Symbol.for('w-dwdata-yahoo.gate.v1')]`，**同一行程內本套件之各份模組(如兩個各自內嵌本核心之市場套件)共用同一節制**；不跨行程，多行程並行須自行控制總頻率。
+- **請求間隔**：同一行程之同一執行緒內，任兩次請求(含重試)之送出至少相隔 `opt.timeInterval` 毫秒(預設 700；0 為不節制)。節制之狀態存於 `globalThis[Symbol.for('w-dwdata-yahoo.gate.v1')]`，**同一行程之同一執行緒內，本套件之各份模組(如兩個各自內嵌本核心之市場套件)共用同一節制**；`worker_threads` 之各執行緒與各行程各自獨立，並行時須由使用端錯開。
 - **重試**：請求失敗時重試 `opt.retryTimes`(預設 3)次，第 i 次前等 `opt.timeRetry × 3^(i−1)` 毫秒(預設 1、3、9 秒，每次不超過 `opt.timeRetryMax`，預設 60 秒)；單一請求逾時 `opt.timeRequest`(預設 30 秒，1 ~ 300000)。重試之情形：連線錯誤、逾時、HTTP 5xx、429、403、HTTP 2xx 而回應不合格式、轉址至他源；404、400 與其餘 4xx、300 不重試。
-- **Retry-After**(429)：非負整數秒或 IMF-fixdate 格式之 HTTP 日期(如 `Thu, 01 Jan 2015 00:00:00 GMT`；不存在之日期、時分超出範圍者為不合之項)；多個 `Retry-After` 被接合為以逗號分隔之一串者逐項解析，略去不合之項、取有效者之最長；不超過 `timeRetryMax` 時依之。標頭已到而本體失敗者，429 與 403 仍依狀態處理。
+- **Retry-After**(429)：非負整數秒或 IMF-fixdate 格式之 HTTP 日期(如 `Thu, 01 Jan 2015 00:00:00 GMT`；不存在之日期、時分超出範圍者為不合之項)；多個 `Retry-After` 被接合為以逗號分隔之一串者逐項解析，略去不合之項、取有效者之最長；不超過 `timeRetryMax` 時改等其值而不用退避之等待(`timeRetry` 為 0 時亦同)。標頭已到而本體失敗者，429 與 403 仍依狀態處理。
 - **停止**：429 之 `Retry-After` 超過 `timeRetryMax`、429 或 403 用盡重試時，`saveData` 回傳之 `halted` 為 `true`，批次呼叫者應停止後續請求(續送會延長封鎖)。
 
 ## Options
 
-`opt` 以 wsemi `getOptReader` 讀取：`undefined`、`null` 視為未給；只讀一般物件(原型為 `Object.prototype` 或 `null`)之自有屬性，各入口把用到之各鍵於呼叫(`syncData` 為建立)時各讀一次存為快照，之後只讀快照(不改寫呼叫端之 `opt`；Proxy 只經其 `getOwnPropertyDescriptor`)。`opt` 給了而非一般物件(陣列、函數、類別實例等)或不可讀(已撤銷之 Proxy 等)時：`downloadData`、`saveData`、`syncData` 有下表「拒」之選項，於最前拒絕 `invalid opt: must be a readable object`；`getCode` 不讀這些選項，視為未給(市場套件之專屬選項為「拒」者亦拒)。
+`opt` 以 wsemi `getOptReader` 讀取：`undefined`、`null` 視為未給；只讀一般物件(原型為 `Object.prototype` 或 `null`)之自有屬性，各入口把用到之各鍵於呼叫(`syncData` 為建立)時各讀一次存為快照，之後只讀快照(不改寫呼叫端之 `opt`；Proxy 之各鍵只經其 `getOwnPropertyDescriptor` 讀取，另為判定是否為一般物件取一次原型)。`opt` 給了而非一般物件(陣列、函數、類別實例等)或不可讀(已撤銷之 Proxy 等)時：`downloadData`、`saveData`、`syncData` 有下表「拒」之選項，於最前拒絕 `invalid opt: must be a readable object`；`getCode` 不讀這些選項，視為未給(市場套件之專屬選項為「拒」者亦拒)。
 
 | 選項 | 預設 | 適用 | 意義 | 給了而無效(或讀取拋錯) |
 |---|---|---|---|---|
@@ -214,16 +216,16 @@ server.close()
 | `useEvents` | false | `downloadData`、`saveData`、`syncData` | 是否回傳 `{ rows, dividends, splits }`(`saveData` 之檔恆含事件) | **拒** `invalid opt.useEvents: must be a boolean` |
 | `useOpenBar` | false | `downloadData`、`saveData`、`syncData` | 是否保留尚未收盤之當日列 | **拒** |
 | `dayStart` | `'1900-01-01'` | `saveData`、`syncData` | 下載之起日(預設即全部歷史) | **拒** `invalid opt.dayStart: must be a date string YYYY-MM-DD` |
-| `fdData` | `'./data'` | `saveData`、`syncData` | 儲存之根資料夾(非空字串、不含 NUL、路徑本身與其任一段不為純空白〔含全形空白等〕；判定與訊息同 wsemi `chkPath` 之 `{ nonBlank: true }`)；於呼叫(`syncData` 為建立)時即轉為絕對路徑 | **拒** `invalid opt.fdData: must be a non-empty string`(非字串、空字串、讀取拋錯)、`invalid opt.fdData: must not contain a NUL character`、`invalid opt.fdData: must be a non-blank string`、`invalid opt.fdData: must not contain a blank path segment` |
+| `fdData` | `'./data'` | `saveData`、`syncData` | 儲存之根資料夾(非空字串、不含 NUL、路徑本身與其任一段不為純空白〔含全形空白等〕；於 Windows 另不收任一段為不含副檔名之保留裝置名(如 `con`)或尾端為點或半形空白者；判定與訊息同 wsemi `chkPath` 之 `{ nonBlank: true, winName: true }`)；於呼叫(`syncData` 為建立)時即轉為絕對路徑 | **拒** `invalid opt.fdData: must be a non-empty string`(非字串、空字串、讀取拋錯)、`invalid opt.fdData: must not contain a NUL character`、`invalid opt.fdData: must be a non-blank string`、`invalid opt.fdData: must not contain a blank path segment`、`invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space` |
 | `userAgent` | `'Mozilla/5.0'` | `downloadData`、`saveData`、`syncData` | 請求之 User-Agent | 改用預設 |
 | `retryTimes` | 3 | `downloadData`、`saveData`、`syncData` | 失敗後之重試次數，0 ~ 4294967295 之整數；見上節 | 改用預設 |
-| `timeRetry` | 1000 | `downloadData`、`saveData`、`syncData` | 第一次重試前之等待(毫秒)，0 ~ 2147483647 之整數，0 為各次皆不等待；見上節 | 改用預設 |
+| `timeRetry` | 1000 | `downloadData`、`saveData`、`syncData` | 第一次重試前之等待(毫秒)，0 ~ 2147483647 之整數；0 只指退避之等待為 0，429 附 `Retry-After` 者仍依其秒數等待；見上節 | 改用預設 |
 | `timeRetryMax` | 60000 | `downloadData`、`saveData`、`syncData` | 每次重試前等待之上限(毫秒)，0 ~ 2147483647 之整數；見上節 | 改用預設 |
 | `timeRequest` | 30000 | `downloadData`、`saveData`、`syncData` | 單一請求之逾時(毫秒)，1 ~ 300000 之整數 | 改用預設 |
 | `timeInterval` | 700 | `downloadData`、`saveData`、`syncData` | 任兩次請求送出之最小間隔(毫秒)，0 ~ 2147483647 之整數，0 為不節制；見上節 | 改用預設 |
 | `timeSyncInterval` | 21600000 | `syncData` | 同步間隔(毫秒)，1 ~ 2147483647 之整數 | 改用預設 |
-| `useShowLog` | false | `downloadData`、`saveData`、`syncData` | 是否顯示重試與結果之 log | 改用預設 |
-| `onTrace` | null | `downloadData`、`saveData`、`syncData` | 觀察回調 `(e)=>{}`：請求過程之事件 `gate`、`attempt`、`result`、`retry`、`done`；`syncData` 另有 `syncRun`、`syncDone` | 視為未給 |
+| `useShowLog` | false | `downloadData`、`saveData`、`syncData` | 是否顯示重試、回應不合格式(`invalid response for symbol[..]`)與結果之 log；請求失敗與寫檔失敗之訊息不受其控制 | 改用預設 |
+| `onTrace` | null | `downloadData`、`saveData`、`syncData` | 觀察回調 `(e)=>{}`：請求過程之事件 `gate`、`attempt`、`result`、`retry`、`done`；`syncData` 另有 `syncRun`、`syncDone` | 改用預設 |
 | `debug`、`funLog` | false、null | 全部 | `debug: true` 時無效之執行參數另經 `funLog`(或 `console.warn`)警告(固定詞彙，不含輸入值)；兩者於其他選項之後才讀，`funLog` 只於 `debug: true` 時讀取 | — |
 
 - 必須參數(`name`、`symbol`、`timeStart`、`timeEnd`)無效即拒；**下載來源、決定資料口徑與寫入目標之選項**(表中「拒」者)給了而無效或讀取拋錯即拒(錯值會使資料靜默來自別處、形狀改變或寫到他處)；其餘為執行參數，無效改用預設。
@@ -235,7 +237,7 @@ server.close()
 `saveData(name, symbol, opt)`：存成 `<fdData>/<name>/<檔名>`，檔名為 `<代號>.json`(代號為來源所用之代號，如 `AAPL`、`BRK-B`、`^GSPC`)；**代號之第一段為 Windows 保留裝置名者**(`CON`、`PRN`、`AUX`、`NUL`、`COM0` ~ `COM9`、`LPT0` ~ `LPT9` 等，含 `CON.DE`)**加前綴 `_`**(`_CON.json`、`_CON.DE.json`)，回傳之 `fp` 為實際之路徑，檔內之 `code` 仍為代號本身。
 
 - `name` 須可作為單一資料夾名稱(wsemi `chkPath(name, 'name', { nonBlank: true, segment: true })`：非空字串、不含 NUL、不為純空白〔含全形空白等〕、不含路徑分隔字元與冒號、不為 `.`、`..`、不含控制字元與 `<>:"|?*`、尾端不為點或空白、不為保留裝置名)，無效即拒，訊息依層：`invalid name: must be a non-empty string`、`invalid name: must not contain a NUL character`、`invalid name: must be a non-blank string`、`invalid name: must be a single file or folder name (...)`。
-- 只有下載成功且有日線時才寫檔(wsemi `fsWriteTextAtomic` 原子寫入：中途中止時仍為原內容或完整新內容)；**無資料不寫檔、不覆蓋既有檔**；請求失敗不寫檔、不覆蓋既有檔；寫檔失敗(含目標已是資料夾或連結，不經連結寫入)以 `console.log` 印出(`status: 'failed'`、`kind: 'saveError'`)。
+- 只有下載成功且有日線時才寫檔(wsemi `fsWriteTextAtomic` 原子寫入：中途中止時仍為原內容或完整新內容)；**無資料不寫檔、不覆蓋既有檔**；請求失敗不寫檔、不覆蓋既有檔；寫檔失敗(含目標已是資料夾或連結，不經連結寫入)以 `console.log` 印出 `can not save file <路徑> code[..]`(原因之代碼，如 `EISDIR`；無代碼者為 `null`)，回傳 `status: 'failed'`、`kind: 'saveError'`。
 - 檔案(JSON，各列各佔一行)：`{ v: 1, code, currency, exchangeTimezoneName, gmtoffset, dayStart, dayEnd, fetchedAt, rows, dividends, splits }`。
 - 回傳 `{ status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }`：`status` 為 `'saved'`、`'nodata'` 或 `'failed'`。批次下載時，見 `halted` 為 `true` 即應停止。
 - 同一檔之並行寫入(兩個呼叫同時存同一代號)之先後由使用端避免。
@@ -252,9 +254,19 @@ server.close()
 
 - 來源為非官方介面，其資料品質非本套件所能保證(早期成交量之量綱、補平盤零量列、股票股利記為分割等，見各市場套件之說明)。
 - 只提供日線(`interval=1d`)。
-- 兩個以上之行程並行請求時，頻率節制不跨行程。
+- 兩個以上之行程，或同一行程之兩個以上執行緒(`worker_threads`)並行請求時，頻率節制各自獨立。
 
 ## Breaking changes
+
+### 晚於 1.0.26 之版本
+
+- **以當地午夜為時間戳之標的(外匯、期貨等)，日期更正**：改前，全部日期以請求當下之單一偏移換算，於非日光節約期間查詢時，日光節約期間之日線與事件少一天(週一成為週日)，期間兩端亦可能多出或缺少一列。改後依交易所之時區名逐筆換算。股票與指數等以開盤時刻為時間戳者不受影響。怎麼改：程式不須改動；此前於非日光節約期間(北半球為冬季)下載而存檔者，日光節約期間之日期須重新下載(`saveData` 重跑即整檔覆寫)；自行補正日期者移除該補正。
+- **還原收盤陣列為空或長度與 `timestamp` 不符時，日線照留**：改前，缺值之日剔除，空陣列者整段成為無資料(`[]`、`saveData` 為 `'nodata'`)。改後視為來源沒有還原收盤，`AdjClose` 與 `CloseAdj` 取 `Close`。怎麼改：不須改動；要分辨者可比對 `AdjClose` 與 `Close` 是否全部相同。
+- **`opt.fdData` 於 Windows 另拒收保留裝置名與尾端為點或空白之段**(`saveData`、`syncData`)：改前下載 1 次後才以 `saveError` 失敗；改後於連網與建夾之前即拒，訊息為 `invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space`。怎麼改：改用其他名稱。
+- **`normalizeSymbol` 所拋之值，是否為 `Error` 改依 wsemi `isErr` 判定**(以 `createDwdata` 自建市場者)：改前，未繼承 `Error` 而具字串 `message` 與 `name` 之類別實例，以及他 realm 之 `Error` 子類另定 `Symbol.toStringTag` 者，改拋固定訊息；標籤為 `Error` 之一般物件則原樣拋出。改後前兩者原樣拋出，後者改拋 `invalid symbol: must be a valid symbol`。怎麼改：拋出 `Error` 或其子類者不受影響；其餘請改拋 `Error`。
+- **console 之輸出**：`invalid response for symbol[..]` 改為只在 `opt.useShowLog` 為 `true` 時印出(改前恆印出)；寫檔失敗之訊息於路徑之後加上 `code[..]`。怎麼改：以輸出文字判斷結果者，改用回傳值(`downloadData` 為 `undefined`、`saveData` 之 `status` 與 `kind`)。
+
+下列不須改動呼叫端：`optKeys` 含 `debug` 或 `funLog` 時，兩者之讀取次序與次數同未列入者；`opt.onTrace` 給了而非函數，於 `opt.debug` 為 `true` 時另警告。
 
 ### 晚於 1.0.25 之版本
 
@@ -263,7 +275,7 @@ server.close()
 - **`normalizeSymbol` 所拋之他 realm 之 `Error` 改為原樣拋出**(以 `createDwdata` 自建市場者)：改前改拋 `invalid symbol: must be a valid symbol`。怎麼改：比對該訊息者改比對 `normalizeSymbol` 自拋之訊息。
 - **來源之事件缺 `date` 而其鍵非十進位整數字串者略過**：改前以 `Number()` 轉換其鍵，空字串之鍵成為 `1970-01-01` 之事件。怎麼改：不須改動；期間含 1970-01-01 之既有檔重新下載即更正。
 
-下列不須改動呼叫端：`normalizeSymbol` 誤回傳被拒之 Promise 時，不再另成為未處理之拒絕；`timeRetry` 為 0 時，不論重試次數，`retry` 事件之 `ms` 皆為 0(原於次數極多時為 `NaN`)；`opt.funLog` 於 `opt.debug` 非 `true` 時不再讀取。
+下列不須改動呼叫端：`normalizeSymbol` 誤回傳被拒之 Promise 時，不再另成為未處理之拒絕；`timeRetry` 為 0 時，不論重試次數，退避之等待皆為 0(原於次數極多時為 `NaN`；429 附 `Retry-After` 者仍依其秒數等待，`retry` 事件之 `ms` 為該值)；`opt.funLog` 於 `opt.debug` 非 `true` 時不再讀取。
 
 ## Documentation
 To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-dwdata-yahoo/global.html).

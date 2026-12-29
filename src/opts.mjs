@@ -1,21 +1,8 @@
 //opt之讀取(內部使用; 本套件之單一擁有者, 四入口共用): 每入口以wsemi之getOptReader(tag, opt, { keys })建立一個讀取函數rd, keys之各鍵於入口依序預讀(快照: 只讀一般物件之自有屬性、每鍵只取一次), 其後嚴格鍵(rd.strict)、執行參數(rd、rd.int)、轉傳之值(rd.read)皆讀同一份快取, 不再讀opt
-//opt本身(V4丙): 非一般物件或不可讀時一般之鍵視為未給; 讀嚴格鍵之入口經rd.strict拒'invalid opt: must be a readable object'
+//opt本身(V4丙): 非一般物件或不可讀時一般之鍵視為未給; 有嚴格鍵之入口(downloadData、saveData、syncData)於最前以wsemi之rd.assertOpt()拒'invalid opt: must be a readable object'(先於一般參數)
 
 
 let MSG_KEYS = 'invalid market.optKeys: must include every key read by normalizeSymbol'
-
-
-/**
- * 有嚴格鍵之入口(downloadData、saveData、syncData)於最前拒非一般物件或不可讀之opt(內部使用；V4丙：讀嚴格鍵之函數拒之，於最前拒使opt之判定先於一般參數)：rd.opt為'invalid'或'unreadable'時經wsemi之rd.strict拋其訊息'invalid opt: must be a readable object'(訊息之單一擁有者為wsemi)；'absent'與'object'不動作。
- *
- * @function rejectOpt
- * @param {Function} rd - wsemi之getOptReader之回傳
- */
-let rejectOpt = (rd) => {
-    if (rd.opt === 'invalid' || rd.opt === 'unreadable') {
-        rd.strict('opt', undefined, () => true, 'a readable object') //opt非一般物件時rd.strict必拋(不讀鍵)
-    }
-}
 
 
 /**
@@ -60,4 +47,4 @@ let makeView = (rd, optKeys) => {
 }
 
 
-export { rejectOpt, makeView }
+export { makeView }

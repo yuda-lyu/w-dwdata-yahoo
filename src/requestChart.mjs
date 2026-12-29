@@ -54,10 +54,10 @@ let readFetchOpts = (rd) => {
  * @function getFetchOpts
  * @param {Object} [opt={}] - 設定參數
  * @param {Integer} [opt.retryTimes=3] - 請求失敗後之重試次數(非負整數，上限4294967295)，0代表不重試
- * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(預設1、3、9秒；非負整數，上限2147483647)，每次等待不超過timeRetryMax
+ * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(預設1、3、9秒；非負整數，上限2147483647)，每次等待不超過timeRetryMax；429附Retry-After者改等其秒數(timeRetry為0時亦同)
  * @param {Integer} [opt.timeRetryMax=60000] - 每次等待之上限毫秒數(非負整數，上限2147483647)；429而Retry-After超過此值時不再重試並標記halted
  * @param {Integer} [opt.timeRequest=30000] - 單一請求之逾時毫秒數(1~300000，自送出至收完回應)
- * @param {Integer} [opt.timeInterval=700] - 同一行程內任兩次請求(含重試)送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制
+ * @param {Integer} [opt.timeInterval=700] - 同一行程之同一執行緒內任兩次請求(含重試)送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制
  * @returns {Object} 回傳物件 { retryTimes, timeRetry, timeRetryMax, timeRequest, timeInterval }
  */
 let getFetchOpts = (opt = {}) => {
@@ -65,7 +65,7 @@ let getFetchOpts = (opt = {}) => {
 }
 
 
-//GATE_KEY, 請求之節制之狀態所在(globalThis之鍵): 同一行程內本套件之各份模組(如兩個各自內嵌本套件之bundle)共用同一節制; 鍵名帶版本, 狀態之形狀 { last, chain } 為跨版本之契約(形狀改變時改用新鍵)
+//GATE_KEY, 請求之節制之狀態所在(globalThis之鍵): 同一行程之同一執行緒內本套件之各份模組(如兩個各自內嵌本套件之bundle)共用同一節制; worker_threads之各執行緒各有其globalThis而各自節制; 鍵名帶版本, 狀態之形狀 { last, chain } 為跨版本之契約(形狀改變時改用新鍵)
 let GATE_KEY = Symbol.for('w-dwdata-yahoo.gate.v1')
 
 
@@ -363,7 +363,7 @@ let classifyResult = (rr) => {
 
 /**
  * 以重試取得一次圖表回應(內部使用)。
- * 每次送出前經節制(同一行程內任兩次請求之送出至少相隔fo.timeInterval毫秒；同一次嘗試內之轉址不再經節制)。第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429附Retry-After者改等其值，超過timeRetryMax則不再重試。429或403用盡重試、或429之Retry-After超過上限時回傳halted為true，令呼叫端停止送出後續請求(續送會延長封鎖)。
+ * 每次送出前經節制(同一行程之同一執行緒內任兩次請求之送出至少相隔fo.timeInterval毫秒；同一次嘗試內之轉址不再經節制)。第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429附Retry-After者改等其值，超過timeRetryMax則不再重試。429或403用盡重試、或429之Retry-After超過上限時回傳halted為true，令呼叫端停止送出後續請求(續送會延長封鎖)。
  *
  * @async
  * @function requestChart

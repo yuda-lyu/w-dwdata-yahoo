@@ -353,11 +353,39 @@ describe('api-downloadData', function() {
         assert.deepStrictEqual(ls2, [])
     })
 
-    it('D13 HTTP 2xx而回應不合格式者每次嘗試各印一行invalid response', async function() {
-        server.push({ status: 200, body: '<html>x</html>' }, { status: 200, body: '<html>x</html>' }, ok200(makeResult(2)))
-        let { r, ls } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-03', o()))
+    it('D13 HTTP 2xx而回應不合格式: useShowLog為true時每次嘗試各印一行invalid response; 未給時不印, 重試用盡後只印失敗訊息', async function() {
+        let html = { status: 200, body: '<html>x</html>' }
+        server.push(html, html, ok200(makeResult(2)))
+        let { r, ls } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ useShowLog: true })))
         assert.strictEqual(r.length, 2)
-        assert.deepStrictEqual(ls, [`invalid response for symbol[${fx.code}]`, `invalid response for symbol[${fx.code}]`])
+        assert.strictEqual(ls.filter((l) => l === `invalid response for symbol[${fx.code}]`).length, 2, ls.join(' | '))
+        //未給: 重試後成功者什麼都不印
+        server.reset()
+        server.push(html, html, ok200(makeResult(2)))
+        let { r: r2, ls: ls2 } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-03', o()))
+        assert.strictEqual(r2.length, 2)
+        assert.deepStrictEqual(ls2, [])
+        //未給: 重試用盡者只有一行失敗訊息
+        server.reset()
+        server.push(html, html)
+        let { r: r3, ls: ls3 } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ retryTimes: 1 })))
+        assert.strictEqual(r3, undefined)
+        assert.deepStrictEqual(ls3, [`can not get data for symbol[${fx.code}] kind[invalidResponse] status[200] code[null] attempts[2]`])
+    })
+
+    it('D16 以當地午夜為時間戳之商品於冬季查詢: 期間之兩端依當地日期, 夏令期間之日線與事件不少一天(W1、W4)', async function() {
+        //2025-07-01(二)~07-03(四)之倫敦午夜即前一日23:00Z; 冬季查詢時meta.gmtoffset為0
+        let sec = (day) => Date.parse(`${day}T00:00:00Z`) / 1000 - 3600
+        let r0 = makeResult(3)
+        r0.timestamp = ['2025-07-01', '2025-07-02', '2025-07-03'].map(sec)
+        r0.meta = { ...r0.meta, exchangeTimezoneName: 'Europe/London', gmtoffset: 0 }
+        r0.events = { dividends: { [sec('2025-07-02')]: { amount: 0.4, date: sec('2025-07-02') } } }
+        server.push(ok200(r0), ok200(r0))
+        let r = await downloadData(fx.symbol, '2025-07-01', '2025-07-02', o({ useEvents: true }))
+        assert.deepStrictEqual(r.rows.map((v) => [v.time, v.Open]), [['2025-07-01T00:00:00', bar(0).o], ['2025-07-02T00:00:00', bar(1).o]])
+        assert.deepStrictEqual(r.dividends, [{ date: '2025-07-02', amount: 0.4 }])
+        let a = await downloadData(fx.symbol, '2025-07-03', '2025-07-03', o())
+        assert.deepStrictEqual(a.map((v) => v.Open), [bar(2).o])
     })
 
     it('D14 endpoint收嚴: 含帳密、\'?\'、\'#\'、空白、控制字元、反斜線或非http(s)者即拒(先於連網); 使用之值取自解析結果', async function() {

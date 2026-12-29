@@ -3,12 +3,12 @@ import fs from 'fs'
 import path from 'path'
 import vm from 'vm'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
-import { rejectOpt, makeView } from '../src/opts.mjs'
+import { makeView } from '../src/opts.mjs'
 import { readFetchOpts, getFetchOpts } from '../src/requestChart.mjs'
-import { ENDPOINT, readDownloadStrict } from '../src/downloadData.mjs'
+import { ENDPOINT, readDownloadStrict, readDownloadRun } from '../src/downloadData.mjs'
 import { readSaveStrict } from '../src/saveData.mjs'
 import { TIME_SYNC_INTERVAL, readSyncInterval } from '../src/syncData.mjs'
-import { checkMarket, readDownload } from '../src/createDwdata.mjs'
+import { checkMarket, readDownload, readSave } from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
 
 
@@ -93,18 +93,24 @@ describe('unit-opts', function() {
         assert.strictEqual(fo({ retryTimes: 4294967296 }).retryTimes, 3)
     })
 
-    it('O3 opt本身(V4丙): undefined與null視為未給; 有嚴格鍵之入口(rejectOpt)拒非一般物件或不可讀者; 無嚴格鍵者(執行參數)視為未給而取預設', function() {
+    it('O3 opt本身(V4丙): undefined與null視為未給; 有嚴格鍵之入口於最前拒非一般物件或不可讀者(先於代號、日期與name之檢測); 無嚴格鍵者(執行參數)視為未給而取預設', function() {
         //使用者2026-11-30裁示丙: 一般之鍵視為未給, 讀嚴格鍵之函數拒之
+        let M = checkMarket(fx.market)
         let px = new Proxy({}, {})
         for (let v of [undefined, null, {}, Object.create(null), px, vm.runInNewContext('({})')]) {
-            rejectOpt(rdOf(v)) //不拋(他realm之一般物件亦為一般物件; wsemi之isPlainObj)
+            readDownload(M, fx.symbol, '2020-01-01', '2020-01-02', v) //不拋(他realm之一般物件亦為一般物件; wsemi之isPlainObj)
+            readSave(M, 'saveData', 'n', fx.symbol, v)
+            readSave(M, 'syncData', 'n', fx.symbol, v)
         }
         assert.strictEqual(getFetchOpts(vm.runInNewContext('({ retryTimes: 5 })')).retryTimes, 5)
         for (let v of nonPlain()) {
-            assert.throws(() => rejectOpt(rdOf(v)), (err) => err.message === MSG_OPT, typeof v)
+            //其他參數亦無效時, 先報opt
+            assert.throws(() => readDownload(M, fx.badSymbol, 'x', 'x', v), (err) => err.message === MSG_OPT, typeof v)
+            assert.throws(() => readSave(M, 'saveData', '', fx.badSymbol, v), (err) => err.message === MSG_OPT, typeof v)
+            assert.throws(() => readSave(M, 'syncData', '', fx.badSymbol, v), (err) => err.message === MSG_OPT, typeof v)
             //執行參數: 視為未給, 全取預設, 不拋
             assert.deepStrictEqual(getFetchOpts(v), DEF_FO, typeof v)
-            //嚴格鍵: 讀之即拒(不需rejectOpt)
+            //嚴格鍵: 讀之即拒
             assert.throws(() => readDownloadStrict(rdOf(v)), (err) => err.message === MSG_OPT, typeof v)
         }
         //非一般物件上之同名鍵不被讀取(函數、陣列、類別實例)
@@ -267,6 +273,35 @@ describe('unit-opts', function() {
         let logs2 = []
         assert.strictEqual(readFetchOpts(getOptReader('w-dwdata-yahoo-test o8b', { retryTimes: 'x', funLog: (m) => logs2.push(m) })).retryTimes, 3)
         assert.deepStrictEqual(logs2, [])
+        getOptReader.resetWarned()
+    })
+
+    it('O10 onTrace: 函數原樣取用; 未給為null; 給了而非函數或讀取拋錯改用預設null, opt.debug為true時警告(不含輸入值)', function() {
+        //W9
+        let of = (opt, tag) => readDownloadRun(getOptReader(tag, opt, { keys: ['onTrace'] })).onTrace
+        let f = () => {}
+        assert.ok(of({ onTrace: f }, 'o10a') === f)
+        for (let opt of [undefined, {}, { onTrace: undefined }, { onTrace: null }]) {
+            assert.strictEqual(of(opt, 'o10b'), null)
+        }
+        getOptReader.resetWarned()
+        let logs = []
+        let funLog = (msg, info) => logs.push([msg, info.reason])
+        assert.strictEqual(of({ onTrace: 'SECRET', debug: true, funLog }, 'o10c'), null)
+        let bad = getterThrows('onTrace')
+        bad.debug = true
+        bad.funLog = funLog
+        assert.strictEqual(of(bad, 'o10d'), null)
+        assert.deepStrictEqual(logs, [
+            ['[o10c] invalid opt.onTrace: must be a function, using default null', 'invalid'],
+            ['[o10d] invalid opt.onTrace: must be a function, using default null', 'unreadable'],
+        ])
+        //有效或未給者不警告; debug未給者不警告
+        logs = []
+        of({ onTrace: f, debug: true, funLog }, 'o10e')
+        of({ debug: true, funLog }, 'o10f')
+        assert.strictEqual(of({ onTrace: 5, funLog }, 'o10g'), null)
+        assert.deepStrictEqual(logs, [])
         getOptReader.resetWarned()
     })
 

@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
     
 </nav>
 
@@ -49,6 +49,7 @@
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import date2dayTZ from 'wsemi/src/date2dayTZ.mjs'
 
 
 //isPos, 為有限且大於0之數字(型別須為number, 不收數字字串)
@@ -58,7 +59,7 @@ let isPos = (v) => {
 
 
 /**
- * 將epoch秒依UTC偏移秒換算為當地日期字串'YYYY-MM-DD'(內部使用)。
+ * 將epoch秒依單一之UTC偏移秒換算為當地日期字串'YYYY-MM-DD'(內部使用；只供時區名不可用時，見dayOfZone)。
  *
  * @function toLocalDay
  * @param {Number} sec - epoch秒
@@ -82,17 +83,39 @@ let toLocalDay = (sec, off) => {
 
 
 /**
+ * 產生將epoch秒換算為交易所當地日期之函數(內部使用)：以IANA時區名逐筆換算(wsemi之date2dayTZ；日光節約之偏移依各筆之時刻)；時區名缺、非字串或Intl不接受者，改以gmtoffset換算(toLocalDay)。
+ * 不以單一之gmtoffset換算全部：其為回應當下之偏移，以當地午夜為時間戳之商品(外匯、期貨)於冬季查詢時，夏令期間之日期會少一天。
+ *
+ * @function dayOfZone
+ * @param {*} tzName - 來源之meta.exchangeTimezoneName
+ * @param {Number} off - UTC偏移秒(時區名不可用時才用)
+ * @returns {Function} 回傳函數 (sec)=>日期字串'YYYY-MM-DD'，sec非有限數字或超出可表示範圍時為null
+ */
+let dayOfZone = (tzName, off) => {
+    if (date2dayTZ(0, tzName) === '') {
+        return (sec) => toLocalDay(sec, off)
+    }
+    return (sec) => {
+        if (typeof sec !== 'number') { //null與數字字串乘以1000會成為數字, 不可當成時刻
+            return null
+        }
+        return date2dayTZ(sec * 1000, tzName) || null
+    }
+}
+
+
+/**
  * 將來源圖表回應(chart.result[0])整理為日線(內部使用)。
  * 清理與還原之規則(見sgud/rule/rulebook.md)：
- * (1)各日之日期為交易所當地之交易日(timestamp加meta.gmtoffset後取日期；gmtoffset須為有限之number且在±64800秒(±18小時)內，否則以0計)；
- * (2)開高低收或還原收盤有缺(null、非數字)或非正，或最高小於最低，或還原之開高低(OpenAdj、HighAdj、LowAdj)非正之有限數字(溢位或下溢)者剔除；來源無還原收盤陣列(例如部分指數)時還原收盤取收盤；
+ * (1)各日之日期為交易所當地之交易日：timestamp逐筆依meta.exchangeTimezoneName(IANA時區名)換算；時區名缺、非字串或Intl不接受者，改以timestamp加meta.gmtoffset後取日期(gmtoffset須為有限之number且在±64800秒(±18小時)內，否則以0計)；
+ * (2)開高低收或還原收盤有缺(null、非數字)或非正，或最高小於最低，或還原之開高低(OpenAdj、HighAdj、LowAdj)非正之有限數字(溢位或下溢)者剔除；來源無還原收盤陣列(例如部分指數)，或其長度與timestamp不同(含空陣列)時，還原收盤取收盤；
  * (3)useOpenBar不為true時，剔除尚未收盤之當日列(now早於meta.currentTradingPeriod.regular.end，且該列之時刻不早於其start)；
  * (4)不在[timeStart, timeEnd]內之日(以當地日期比較，含兩端)剔除；
  * (5)同一當地日期有多筆時，依時刻先後留最後一筆(先剔除無效者再比較)；
  * (6)最高取最高、開盤、收盤之最大，最低取最低、開盤、收盤之最小；成交量非有限或為負者以0計；
  * (7)還原：f = 還原收盤 / 收盤，OpenAdj = Open * f，HighAdj = High * f，LowAdj = Low * f，CloseAdj = 還原收盤(恆等於AdjClose)；
  * (8)日期嚴格遞增。
- * 除權息事件(events.dividends)與分割事件(events.splits)取在[timeStart, timeEnd]內者，依日期排序；事件之日期取其date，缺者取其鍵(只收十進位整數字串，否則略過該筆)。
+ * 除權息事件(events.dividends)與分割事件(events.splits)取在[timeStart, timeEnd]內者，依日期排序；事件之時刻取其date，缺者取其鍵(只收十進位整數字串，否則略過該筆)，換算為日期之規則同(1)。
  *
  * @function parseChart
  * @param {Object} r0 - chart.result[0]
@@ -116,6 +139,7 @@ let parseChart = (r0, opt = {}) => {
     }
     let currency = get(r0, 'meta.currency')
     let tzName = get(r0, 'meta.exchangeTimezoneName')
+    let dayOf = dayOfZone(tzName, off) //日線與事件共用
     let meta = {
         currency: isestr(currency) ? currency : null,
         exchangeTimezoneName: isestr(tzName) ? tzName : null,
@@ -141,7 +165,7 @@ let parseChart = (r0, opt = {}) => {
     let vc = col('close')
     let vv = col('volume')
     let adj = get(r0, ['indicators', 'adjclose', 0, 'adjclose'])
-    let hasAdj = isarr(adj)
+    let hasAdj = isarr(adj) &amp;&amp; adj.length === ts.length //空陣列或長度不符者無從對應各日, 視為沒有還原收盤(日線照留)
 
     //openBar, 目前之交易時段(尚未結束者其當日列未定稿)
     let regStart = get(r0, 'meta.currentTradingPeriod.regular.start')
@@ -154,7 +178,7 @@ let parseChart = (r0, opt = {}) => {
     let cands = []
     for (let i = 0; i &lt; ts.length; i++) {
         let t = ts[i]
-        let day = toLocalDay(t, off)
+        let day = dayOf(t)
         let o = vo[i]
         let h = vh[i]
         let l = vl[i]
@@ -228,7 +252,7 @@ let parseChart = (r0, opt = {}) => {
                 continue
             }
             let sec = typeof e.date === 'number' ? e.date : (/^-?\d+$/.test(k) ? Number(k) : null) //缺date時取鍵: 只收十進位整數字串(1970年以前為負), 其餘(如空字串, Number()得0)無日期而略過
-            let day = toLocalDay(sec, off)
+            let day = dayOf(sec)
             if (day === null || day &lt; timeStart || day > timeEnd) {
                 continue
             }
@@ -270,7 +294,7 @@ export default parseChart
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 20:02:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 10:53:30 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
