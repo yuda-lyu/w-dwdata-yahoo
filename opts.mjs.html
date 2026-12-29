@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
     
 </nav>
 
@@ -46,23 +46,10 @@
     <section>
         <article>
             <pre class="prettyprint source linenums"><code>//opt之讀取(內部使用; 本套件之單一擁有者, 四入口共用): 每入口以wsemi之getOptReader(tag, opt, { keys })建立一個讀取函數rd, keys之各鍵於入口依序預讀(快照: 只讀一般物件之自有屬性、每鍵只取一次), 其後嚴格鍵(rd.strict)、執行參數(rd、rd.int)、轉傳之值(rd.read)皆讀同一份快取, 不再讀opt
-//opt本身(V4丙): 非一般物件或不可讀時一般之鍵視為未給; 讀嚴格鍵之入口經rd.strict拒'invalid opt: must be a readable object'
+//opt本身(V4丙): 非一般物件或不可讀時一般之鍵視為未給; 有嚴格鍵之入口(downloadData、saveData、syncData)於最前以wsemi之rd.assertOpt()拒'invalid opt: must be a readable object'(先於一般參數)
 
 
 let MSG_KEYS = 'invalid market.optKeys: must include every key read by normalizeSymbol'
-
-
-/**
- * 有嚴格鍵之入口(downloadData、saveData、syncData)於最前拒非一般物件或不可讀之opt(內部使用；V4丙：讀嚴格鍵之函數拒之，於最前拒使opt之判定先於一般參數)：rd.opt為'invalid'或'unreadable'時經wsemi之rd.strict拋其訊息'invalid opt: must be a readable object'(訊息之單一擁有者為wsemi)；'absent'與'object'不動作。
- *
- * @function rejectOpt
- * @param {Function} rd - wsemi之getOptReader之回傳
- */
-let rejectOpt = (rd) => {
-    if (rd.opt === 'invalid' || rd.opt === 'unreadable') {
-        rd.strict('opt', undefined, () => true, 'a readable object') //opt非一般物件時rd.strict必拋(不讀鍵)
-    }
-}
 
 
 /**
@@ -107,7 +94,7 @@ let makeView = (rd, optKeys) => {
 }
 
 
-export { rejectOpt, makeView }
+export { makeView }
 </code></pre>
         </article>
     </section>
@@ -122,7 +109,7 @@ export { rejectOpt, makeView }
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 20:02:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 10:53:30 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
