@@ -68,7 +68,7 @@ let dayOfZone = (tzName, off) => {
  * (6)最高取最高、開盤、收盤之最大，最低取最低、開盤、收盤之最小；成交量非有限或為負者以0計；
  * (7)還原：f = 還原收盤 / 收盤，OpenAdj = Open * f，HighAdj = High * f，LowAdj = Low * f，CloseAdj = 還原收盤(恆等於AdjClose)；
  * (8)日期嚴格遞增。
- * 除權息事件(events.dividends)與分割事件(events.splits)取在[timeStart, timeEnd]內者，依日期排序；事件之時刻取其date，缺者取其鍵(只收十進位整數字串，否則略過該筆)，換算為日期之規則同(1)。
+ * 除權息事件(events.dividends)與分割事件(events.splits)取在[timeStart, timeEnd]內者，依日期排序；事件之時刻取其date，未給或為null者取其鍵(只收十進位整數字串，否則略過該筆)，給了而非有效時刻者略過該筆，換算為日期之規則同(1)。
  *
  * @function parseChart
  * @param {Object} r0 - chart.result[0]
@@ -204,7 +204,10 @@ let parseChart = (r0, opt = {}) => {
             if (!isobj(e)) {
                 continue
             }
-            let sec = typeof e.date === 'number' ? e.date : (/^-?\d+$/.test(k) ? Number(k) : null) //缺date時取鍵: 只收十進位整數字串(1970年以前為負), 其餘(如空字串, Number()得0)無日期而略過
+            let sec = e.date
+            if (sec === undefined || sec === null) { //缺date時取鍵: 只收十進位整數字串(1970年以前為負), 其餘(如空字串, Number()得0)無日期而略過; 給了而非數字者不改取鍵, 由dayOf得null而略過
+                sec = /^-?\d+$/.test(k) ? Number(k) : null
+            }
             let day = dayOf(sec)
             if (day === null || day < timeStart || day > timeEnd) {
                 continue

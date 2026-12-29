@@ -45,9 +45,9 @@
 
 ### W4 除權息與分割事件
 
-- `events.dividends`與`events.splits`取在`[timeStart, timeEnd]`內者(日期優先取事件之`date`,缺則取鍵;鍵只收十進位整數字串`/^-?\d+$/`〔1970年以前為負〕,其餘如空字串、純空白、十六進位者無日期而略過,同其他無效之事件;不以`Number()`直接轉換,其對空字串得0),時刻換算為日期之規則同W1(同一函數),依日期排序;`amount`、`numerator`、`denominator`須為正之有限數字;`splitRatio`由分子與分母組成.只在`opt.useEvents === true`時由`downloadData`回傳;`saveData`之檔恆含事件.
+- `events.dividends`與`events.splits`取在`[timeStart, timeEnd]`內者(日期優先取事件之`date`,未給或為`null`則取鍵,給了而非有效時刻者略過該筆、不改取鍵;鍵只收十進位整數字串`/^-?\d+$/`〔1970年以前為負〕,其餘如空字串、純空白、十六進位者無日期而略過,同其他無效之事件;不以`Number()`直接轉換,其對空字串得0),時刻換算為日期之規則同W1(同一函數),依日期排序;`amount`、`numerator`、`denominator`須為正之有限數字;`splitRatio`由分子與分母組成.只在`opt.useEvents === true`時由`downloadData`回傳;`saveData`之檔恆含事件.
 - 來源之事件時刻為當地開盤(實例:一檔美股2020-08-31之分割為13:30 UTC),不是UTC午夜;依當地時區換算即正確,不另以UTC取日期.
-- 測試:`unit-parseChart` P12、P18、P20(事件之鍵)、P23、P24(與日線同一規則)、P27;`api-downloadData` D3、D16.
+- 測試:`unit-parseChart` P12、P18、P20(事件之鍵)、P23、P24(與日線同一規則)、P27、P28;`api-downloadData` D3、D16.
 
 ### W5 尚未收盤之當日列
 

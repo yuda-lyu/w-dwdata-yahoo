@@ -685,4 +685,23 @@ describe('unit-parseChart', function() {
         }
     })
 
+    it('P28 事件之鍵為時刻字串時: date未給或為null者取鍵, 給了而非有效時刻者略過該筆而不改取鍵(有無時區名皆同)', function() {
+        let range = { timeStart: '1900-01-01', timeEnd: '2099-12-31' }
+        let key = String(tsLocal('2020-01-02'))
+        for (let meta of [{}, { exchangeTimezoneName: '' }]) {
+            let get = (e) => {
+                let r0 = resultAt([], meta)
+                r0.events = { dividends: { [key]: { amount: 1.5, ...e } }, splits: { [key]: { numerator: 2, denominator: 1, ...e } } }
+                let r = parseChart(r0, range)
+                return [r.dividends.map((v) => v.date), r.splits.map((v) => v.date)]
+            }
+            for (let e of [{}, { date: undefined }, { date: null }]) {
+                assert.deepStrictEqual(get(e), [['2020-01-02'], ['2020-01-02']], JSON.stringify([meta, e]))
+            }
+            for (let date of ['0', '1577977200', 'x', '', true, {}, [], NaN, Infinity, 1e15]) {
+                assert.deepStrictEqual(get({ date }), [[], []], String(date))
+            }
+        }
+    })
+
 })
