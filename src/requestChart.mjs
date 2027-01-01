@@ -4,6 +4,7 @@ import isobj from 'wsemi/src/isobj.mjs'
 import istime from 'wsemi/src/istime.mjs'
 import getTrace from 'wsemi/src/getTrace.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
+import pm2resolve from 'wsemi/src/pm2resolve.mjs'
 import timers from './timers.mjs'
 
 
@@ -171,12 +172,7 @@ let requestOnce = async (url, userAgent, timeRequest) => {
         let response = { status: res.status, headers, data: null }
         let o = originOf(res.url)
         if (o === null || o !== originOf(url)) {
-            try {
-                await res.body.cancel()
-            }
-            catch (err) {
-                //不讀他源之本體; 取消失敗不影響分類
-            }
+            pm2resolve(() => res.body?.cancel())() //不讀他源之本體; 不等待取消完成: 取消遲遲未完成者不停住請求(逾時亦解不開此處之等待), 取消失敗不影響分類
             return { response, err: null, aborted: false, bodyFailed: false, crossOrigin: true }
         }
         let text = null

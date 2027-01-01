@@ -4,8 +4,8 @@
 
 ## 版本
 
-- `package.json`之`version`由使用者之連動發布流程處理.依賴只有`wsemi`(^1.9.129);不依賴axios,不宣告亦不直接`import` dayjs.
-- 最近一次驗證:2026-12-29(事件之 date 給了而非有效時刻者略過,P28),Node v26.15.1,wsemi 1.9.129,全部9個測試檔(unit、api)134案全過;eslint(`src`、`test`)0錯誤.`dist`與`docs`由發布流程產製,該輪未重建.
+- `package.json`之`version`由使用者之連動發布流程處理.依賴只有`wsemi`(^1.9.135);不依賴axios,不宣告亦不直接`import` dayjs.
+- 最近一次驗證:2027-01-01(ds1788:不同源之回應取消本體不等待,W16、K25),Node v26.15.1,wsemi 1.9.135,全部9個測試檔(unit、api)135案全過;eslint(`src`、`test`)0錯誤;行為改變見README〈Breaking changes〉「晚於1.0.28之版本」.`dist`與`docs`由發布流程產製,該輪未重建.
 
 ### yh1849(2026-12-29)外審與每日盤查之修正
 

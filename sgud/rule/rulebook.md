@@ -129,13 +129,13 @@
 ### W16 HTTP之請求(Node內建fetch)
 
 - `fetch(url, { method: 'GET', headers: { 'User-Agent', 'Accept': 'application/json' }, redirect: 'follow', signal })`;計時器涵蓋標頭與本體;回應為`{ status, headers(小寫鍵之一般物件), data }`,`data`不看Content-Type一律試`JSON.parse`,失敗保留原文.不依賴axios;不提供注入fetch之選項(測試打本機假伺服器);不設回應大小上限;代理不另設選項.
-- 轉址:跟隨(fetch至多20次);最終網址須與請求網址同源(主控裁示乙,原則1),不同源判`invalidResponse`且不讀其本體;同一次嘗試內之各跳不經節制.300不跟隨(fetch之行為,與原型axios不同).
+- 轉址:跟隨(fetch至多20次);最終網址須與請求網址同源(主控裁示乙,原則1),不同源判`invalidResponse`且不讀其本體——以`pm2resolve(() => res.body?.cancel())()`取消而**不等待其完成**(晚於1.0.28:此處之等待不受逾時之中止影響,取消遲未完成者會停住請求;失敗、拋錯、沒有本體皆不影響分類).盤點:`git grep -n "cancel()" -- src`(1處);同一次嘗試內之各跳不經節制.300不跟隨(fetch之行為,與原型axios不同).
 - `Retry-After`:各項為非負整數秒或IMF-fixdate;多值依文法逐項解析(日期內之逗號不切開),略去不合之項、取有效者之最長(原則3);全無效為無;過去之日期為0.日期之驗證見W23:不存在之日期、時分超出範圍、秒超過60(60為閏秒)、月名非RFC之寫法者為不合之項,年份0000~9999照其值.
 - `opt.userAgent`:`/^[\x21-\x7E](?:[\x20-\x7E]{0,254}[\x21-\x7E])?$/`(可見ASCII,首尾非空白),否則改用預設(含控制字元或非Latin-1者原本於送出前失敗而白白重試).較第766項報告§2第7點之`/^[\x20-\x7E]{1,256}$/`更嚴(刻意):首尾空白會被fetch修剪,檢測之值與送出之值不同(K4).
 - `opt.endpoint`(下載來源之嚴格鍵):原字串須以`http://`或`https://`接主機起首(協定之單一判定),不得含空白、控制字元、反斜線、`?`、`#`,主機段不得含`@`(含空之帳密,如`http://:@h/`;路徑之`@`可用),須可解析且無帳密;使用之值取自解析結果`origin + pathname`(補`/`),檢查之值即使用之值;訊息`invalid opt.endpoint: must be an http or https URL without credentials, query, fragment or spaces`.
 - fetch另送之標頭(`accept-language: *`、`sec-fetch-mode: cors`、`accept-encoding: gzip, deflate`)不另設;是否影響被擋由`test/tools/liveChart.mjs`觀察.
 - 單一擁有者:`src/requestChart.mjs`之`requestOnce`、`parseRetryAfter`、`classifyResult`、`isUserAgent`;`src/downloadData.mjs`之`toEndpoint`.
-- 測試:`api-requestChart` K1、K8、K9、K15~K19、K22;`api-downloadData` D14.
+- 測試:`api-requestChart` K1、K8、K9、K15~K19、K22、K25;`api-downloadData` D14.
 
 ### W17 不自寫wsemi已有之讀取與判定(已改用,原則14)
 

@@ -583,6 +583,73 @@ describe('api-requestChart', function() {
         assert.deepStrictEqual([server.reqs().length, r.kind, r.httpStatus], [21, 'network', null])
     })
 
+    it('K25 轉至不同源之回應: 取消其本體不等待完成——取消失敗、拋錯、沒有本體、永不完成者, 分類、重試與其後之請求皆同一般者, 不成為未處理之拒絕', async function() {
+        //W16: 不同源判invalidResponse且不讀其本體; 取消之結果不影響分類, 亦不停住請求
+        let realFetch = globalThis.fetch
+        let unhandled = []
+        let onUnhandled = (err) => {
+            unhandled.push(err)
+        }
+        process.on('unhandledRejection', onUnhandled)
+        let kinds = {
+            ok: () => Promise.resolve(),
+            reject: () => Promise.reject(new Error('cancel')),
+            throw: () => {
+                throw new Error('cancel')
+            },
+            none: null, //沒有本體
+            never: () => new Promise(() => {}), //永不完成者置於最後: 停住時不影響前面各格
+        }
+        try {
+            for (let [name, cancel] of Object.entries(kinds)) {
+                let nCancel = 0
+                globalThis.fetch = async (u, init) => {
+                    let res = await realFetch(u, init)
+                    if (new URL(res.url).origin === new URL(server.url).origin) {
+                        return res
+                    }
+                    let free = res.body.cancel.bind(res.body)
+                    if (cancel === null) {
+                        free().catch(() => {}) //實際之連線仍釋出
+                        Object.defineProperty(res, 'body', { value: null })
+                        return res
+                    }
+                    Object.defineProperty(res.body, 'cancel', {
+                        value: () => {
+                            nCancel++
+                            free().catch(() => {})
+                            return cancel()
+                        },
+                    })
+                    return res
+                }
+                server.reset()
+                other.reset()
+                waits = []
+                server.push({ location: `${other.url}Z`, status: 302 }, { location: `${other.url}Z`, status: 302 }, ok200())
+                other.push(ok200(), ok200())
+                let timer = null
+                let r = await Promise.race([
+                    run(fo({ retryTimes: 1, timeRequest: 5000 })),
+                    new Promise((resolve) => {
+                        timer = setTimeout(() => resolve({ kind: `請求停住: ${name}` }), 3000)
+                    }),
+                ])
+                clearTimeout(timer)
+                assert.deepStrictEqual([r.kind, r.httpStatus, r.attempts, r.data, waits], ['invalidResponse', 200, 2, null, [1000]], name)
+                assert.strictEqual(nCancel, cancel === null ? 0 : 2, `${name}: 每次各取消一次`)
+                r = await run() //其後之請求照常
+                assert.deepStrictEqual([r.kind, r.attempts], ['ok', 1], name)
+            }
+            await new Promise((resolve) => setImmediate(resolve))
+            assert.strictEqual(unhandled.length, 0)
+        }
+        finally {
+            globalThis.fetch = realFetch
+            process.off('unhandledRejection', onUnhandled)
+        }
+    })
+
     it('K19 User-Agent: 只送可見之ASCII(1~256字元, 首尾非空白), 其餘改用預設(含控制字元或非Latin-1者原本會於送出前失敗而白白重試)', async function() {
         //W16
         let goods = ['a', 'my agent/1.0 (x; y)', 'x'.repeat(256), '~!@#']
