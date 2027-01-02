@@ -1,8 +1,7 @@
-import isday from 'wsemi/src/isday.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import maskDiagCtrl from 'wsemi/src/maskDiagCtrl.mjs'
-import timers from './timers.mjs'
+import { toEndpoint, showCode } from 'w-dwdata-source/src/WDwdataSource.mjs'
+import runtime from './runtime.mjs'
 import { USER_AGENT, FETCH_KEYS, isUserAgent, readFetchOpts, requestChart } from './requestChart.mjs'
 import { parseChart } from './parseChart.mjs'
 
@@ -20,64 +19,7 @@ let SEC_MAX = 9999999999
 let DOWNLOAD_KEYS = ['endpoint', 'useEvents', 'useOpenBar', 'userAgent', 'useShowLog', ...FETCH_KEYS, 'onTrace']
 
 
-//RE_ENDPOINT_BAD, endpoint之原字串不得含之字元: 空白、控制字元、反斜線、'?'、'#'(空之'?'與'#'及尾端空白於解析後消失, 使檢查之值與使用之值不同)
-let RE_ENDPOINT_BAD = /[\s\u0000-\u001F\u007F-\u009F\\?#]/ // eslint-disable-line no-control-regex
-
-
-//RE_ENDPOINT_HEAD, endpoint之原字串須以'http://'或'https://'接主機起首(協定之單一判定; 不收'http:///x'等經解析後才補成另一主機之寫法)
-let RE_ENDPOINT_HEAD = /^https?:\/\/[^/]/i
-
-
 let DESC_ENDPOINT = 'an http or https URL without credentials, query, fragment or spaces'
-
-
-/**
- * 將endpoint轉為使用之值(內部使用)：原字串須為非空字串、不含空白、控制字元、反斜線、'?'、'#'，可解析為http或https之網址且不含帳密；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。
- *
- * @function toEndpoint
- * @param {*} v - endpoint
- * @returns {String|null} 回傳使用之網址或null
- */
-let toEndpoint = (v) => {
-    if (typeof v !== 'string' || !RE_ENDPOINT_HEAD.test(v) || RE_ENDPOINT_BAD.test(v)) {
-        return null
-    }
-    if (v.slice(v.indexOf('//') + 2).split('/')[0].includes('@')) {
-        return null //主機段含帳密之語法(含空之帳密, 如'http://:@h/'); 帳密之單一判定: 解析後之username與password只來自主機段之'@'('?'、'#'、反斜線已於上拒), 故不另驗
-    }
-    let u = null
-    try {
-        u = new URL(v)
-    }
-    catch (err) {
-        return null
-    }
-    let p = u.pathname
-    if (!p.endsWith('/')) {
-        p = `${p}/`
-    }
-    return `${u.origin}${p}`
-}
-
-
-/**
- * 檢測必須參數timeStart與timeEnd(內部使用)，無效即拋(固定訊息，不帶輸入值)。
- *
- * @function checkTimes
- * @param {*} timeStart - 起日
- * @param {*} timeEnd - 迄日
- */
-let checkTimes = (timeStart, timeEnd) => {
-    if (!isday(timeStart)) {
-        throw new Error('invalid timeStart: must be a date string YYYY-MM-DD')
-    }
-    if (!isday(timeEnd)) {
-        throw new Error('invalid timeEnd: must be a date string YYYY-MM-DD')
-    }
-    if (timeStart > timeEnd) {
-        throw new Error('invalid timeEnd: must be a date string YYYY-MM-DD not earlier than timeStart')
-    }
-}
 
 
 /**
@@ -109,15 +51,6 @@ let readDownloadRun = (rd) => {
     let fo = readFetchOpts(rd)
     let onTrace = rd('onTrace', null, isfun, 'a function', 'null')
     return { userAgent, useShowLog, fo, onTrace }
-}
-
-
-//showCode, 錯誤碼(來源之遠端字串, 或寫檔失敗之代碼)供log: 控制字元經wsemi之maskDiagCtrl換成?, 至多40字元
-let showCode = (code) => {
-    if (typeof code !== 'string') {
-        return 'null'
-    }
-    return [...maskDiagCtrl(code.slice(0, 80))].slice(0, 40).join('') //先截80個UTF-16碼元(不少於40個字元)再遮罩, 免得處理極長之遠端字串
 }
 
 
@@ -169,28 +102,20 @@ let downloadDataDetail = async (s) => {
     //url
     let url = `${s.endpoint}${encodeURIComponent(code)}?period1=${p1}&period2=${p2}&interval=1d&events=div%2Csplits`
 
-    //log, onAttempt, 重試與回應不合格式之訊息(只在useShowLog; 重試用盡後之失敗訊息見下, 不受其控制)
+    //log, onInvalid, 重試與回應不合格式之訊息(只在useShowLog; 重試用盡後之失敗訊息見下, 不受其控制)
     let log = null
-    let onAttempt = null
+    let onInvalid = null
     if (s.useShowLog) {
         log = (msg) => {
             console.log(`get data for symbol[${code}] ${msg}`)
         }
-        onAttempt = (response, c) => {
-            if (c.kind === 'invalidResponse') {
-                console.log(`invalid response for symbol[${code}]`)
-            }
+        onInvalid = () => {
+            console.log(`invalid response for symbol[${code}]`)
         }
     }
 
     //get, 含重試與逾時
-    let hooks = {
-        userAgent: s.userAgent,
-        onTrace: s.onTrace,
-        onAttempt,
-        log,
-    }
-    let d = await requestChart(url, s.fo, hooks)
+    let d = await requestChart(url, s.fo, { userAgent: s.userAgent, onTrace: s.onTrace, onInvalid, log })
     detail.kind = d.kind
     detail.httpStatus = d.httpStatus
     detail.attempts = d.attempts
@@ -213,7 +138,7 @@ let downloadDataDetail = async (s) => {
         timeStart: s.timeStart,
         timeEnd: s.timeEnd,
         useOpenBar: s.useOpenBar,
-        nowSec: Math.floor(timers.now() / 1000),
+        nowSec: Math.floor(runtime.timers.now() / 1000),
     })
     detail.rows = r.rows
     detail.dividends = r.dividends
@@ -229,5 +154,5 @@ let downloadDataDetail = async (s) => {
 }
 
 
-export { ENDPOINT, DOWNLOAD_KEYS, DESC_ENDPOINT, toEndpoint, checkTimes, readDownloadStrict, readDownloadRun, showCode, downloadDataDetail }
+export { ENDPOINT, DOWNLOAD_KEYS, readDownloadStrict, readDownloadRun, downloadDataDetail }
 export default downloadDataDetail

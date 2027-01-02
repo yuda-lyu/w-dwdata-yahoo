@@ -1,5 +1,6 @@
-import getTrace from 'wsemi/src/getTrace.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import { createSync } from 'w-dwdata-source/src/WDwdataSource.mjs'
+import runtime from './runtime.mjs'
 import { SAVE_KEYS, saveWithSettings } from './saveData.mjs'
 
 
@@ -24,66 +25,26 @@ let readSyncInterval = (rd) => {
 
 
 /**
- * 建立定時同步之任務(內部使用，供syncData)。設定已於建立時檢測並存為快照(含絕對路徑fp與timeSyncInterval)，每輪以同一快照呼叫。
- * run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；'syncDone'送出時該輪已結束，故於其回調內呼叫run()即立即執行新一輪；某輪失敗只印出，下一輪再試。
+ * 建立定時同步之任務(內部使用，供syncData)：計時、不重入、停止與重新開始由w-dwdata-source之createSync處理，各輪以同一快照(設定已於建立時檢測，含絕對路徑fp)執行saveWithSettings。
+ * 某輪拋錯者於此印出(底層之訊息不帶代號)，以status為'error'、kind為空字串回報，下一輪再試。各輪之觀察事件經signal.onTrace送出(stop之後不再送出)；stop不中斷進行中之輪，該輪照常完成並存檔。
  *
- * @function createSync
+ * @function makeSync
  * @param {Object} s - 設定，同saveWithSettings，另有timeSyncInterval
  * @returns {Object} 回傳物件 { run, stop }
  */
-let createSync = (s) => {
-    let trace = getTrace({ onTrace: s.onTrace })
-    let t = null
-    let busy = false
-    let n = 0
-
-    let core = () => {
-        if (busy) {
-            return
+let makeSync = (s) => {
+    let runRound = async (signal) => {
+        try {
+            return await saveWithSettings({ ...s, onTrace: signal.onTrace })
         }
-        busy = true
-        n++
-        let k = n
-        if (trace) {
-            trace('syncRun', { n: k })
+        catch (err) {
+            console.log(`can not sync data for symbol[${s.code}] ${getDiagBriefErr(err, { format: 'text', nested: ['cause'] })}`)
+            return { status: 'error', kind: '' }
         }
-        //busy於送出syncDone之前即放開, 使其回調內之run()立即執行新一輪; 之後不得再放開(新一輪可能已在進行)
-        saveWithSettings(s)
-            .then((res) => {
-                busy = false
-                if (trace) {
-                    trace('syncDone', { n: k, status: res.status, kind: res.kind })
-                }
-            })
-            .catch((err) => {
-                busy = false
-                console.log(`can not sync data for symbol[${s.code}] ${getDiagBriefErr(err, { format: 'text', nested: ['cause'] })}`)
-                if (trace) {
-                    trace('syncDone', { n: k, status: 'error', kind: '' })
-                }
-            })
     }
-
-    //run, 先裝好計時器再立即執行一輪: 首輪之回調內呼叫stop()時計時器已存在而被清除(原型先執行一輪再裝計時器, 回調內stop()後仍裝上)
-    let run = () => {
-        clearInterval(t)
-        t = setInterval(() => {
-            core()
-        }, s.timeSyncInterval)
-        core()
-    }
-
-    let stop = () => {
-        clearInterval(t)
-        t = null
-    }
-
-    return {
-        run,
-        stop,
-    }
+    return createSync(runRound, { timeSyncInterval: s.timeSyncInterval, label: 'w-dwdata-yahoo', timers: runtime.timers, onTrace: s.onTrace })
 }
 
 
-export { TIME_SYNC_INTERVAL, SYNC_KEYS, readSyncInterval, createSync }
-export default createSync
+export { TIME_SYNC_INTERVAL, SYNC_KEYS, readSyncInterval, makeSync }
+export default makeSync

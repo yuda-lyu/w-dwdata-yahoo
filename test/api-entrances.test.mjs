@@ -2,21 +2,21 @@ import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
-import timers from '../src/timers.mjs'
-import { getFetchOpts, resetGate } from '../src/requestChart.mjs'
+import { resetGates } from 'w-dwdata-source/test/tools/resetGates.mjs'
+import { getFetchOpts } from '../src/requestChart.mjs'
 import WDwdataYahoo from '../src/WDwdataYahoo.mjs'
 import createDwdata from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
 import createFakeServer from './tools/fakeServer.mjs'
+import { setClock, restoreClock } from './tools/fakeClock.mjs'
 import { makeResult, body } from './tools/chartData.mjs'
 
 
 //規格: sgud/rule/rulebook.md 之 W15(四入口一致: opt本身之判定、快照、各鍵讀一次)、W21(市場描述之接線)、原則4(所有入口一致)
-//四入口各一接線案, 皆經真實之核心與本機假伺服器(接縫不用替身)
+//四入口各一接線案, 皆經真實之核心、真時鐘與本機假伺服器(接縫不用替身; E12除外)
 
 let fdRoot = path.resolve('./test/_tmp/api-entrances')
 let server = null
-let sleepReal = timers.sleep
 let logReal = console.log
 
 let ok200 = () => ({ status: 200, body: body(makeResult(3)) })
@@ -60,9 +60,8 @@ describe('api-entrances', function() {
 
     beforeEach(function() {
         server.reset()
-        timers.sleep = async () => {}
         console.log = logReal
-        resetGate()
+        resetGates()
     })
 
     afterEach(function() {
@@ -70,9 +69,9 @@ describe('api-entrances', function() {
     })
 
     after(async function() {
-        timers.sleep = sleepReal
+        restoreClock()
         console.log = logReal
-        resetGate()
+        resetGates()
         await server.close()
         fs.rmSync(fdRoot, { recursive: true, force: true })
     })
@@ -408,6 +407,37 @@ describe('api-entrances', function() {
         d.syncData('e11', '1234', opt)
         assert.deepStrictEqual(logs, ['downloadData', 'saveData', 'syncData'].map((fn) => `[${fx.pkg} ${fn}] invalid opt.useShowLog: must be a boolean, using default false`))
         getOptReaderReset()
+    })
+
+    it('E12 執行參數之極值與無效值(極大、Infinity、NaN、負數、字串等): downloadData、saveData、syncData皆不拋錯而照常執行', async function() {
+        //W9、W25: 範圍內者依其值, 其餘改用預設; 底層之設定範圍較窄者先夾住
+        let keys = ['retryTimes', 'timeRetry', 'timeRetryMax', 'timeRequest', 'timeInterval', 'timeSyncInterval', 'userAgent', 'useShowLog']
+        let vals = [1e300, Number.MAX_SAFE_INTEGER, 4294967296, 4294967295, 2147483648, 2147483647, 300001, 300000, Infinity, -Infinity, NaN, -1, 1.5, '', 'x', '2147483647', '4294967295', '-5', true, {}, [], 5n, Symbol('x')]
+        let d = createDwdata(fx.market)
+        console.log = () => {} //useShowLog為true之格會印出
+        for (let k of keys) {
+            for (let v of vals) {
+                let c = setClock() //各格之節制互不影響
+                let label = `${k} ${String(v)}`
+                let opt = { endpoint: server.url, fdData: fdRoot, [k]: v, onTrace: c.trace() }
+                server.reset()
+                server.push(ok200())
+                assert.strictEqual((await d.downloadData('1234', '2020-01-02', '2020-01-04', opt)).length, 3, label)
+                setClock()
+                server.push(ok200())
+                assert.strictEqual((await d.saveData('e12', '1234', opt)).status, 'saved', label)
+                setClock()
+                server.push(ok200())
+                let optSync = { ...opt }
+                let done = waitDone(optSync)
+                let p = d.syncData('e12s', '1234', optSync)
+                p.run()
+                assert.strictEqual((await done).status, 'saved', label)
+                p.stop()
+                assert.strictEqual(server.reqs().length, 3, label)
+            }
+        }
+        restoreClock()
     })
 
     it('E6 工廠之市場描述無效即同步拋錯(未建立任何入口)', function() {

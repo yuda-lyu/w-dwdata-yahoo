@@ -1,10 +1,11 @@
 import addDay from 'wsemi/src/addDay.mjs'
+import date2dayTZ from 'wsemi/src/date2dayTZ.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import isday from 'wsemi/src/isday.mjs'
-import timers from './timers.mjs'
-import { readFdData } from './checkPaths.mjs'
-import { DOWNLOAD_KEYS, showCode, downloadDataDetail } from './downloadData.mjs'
+import { showCode, readFdWrite } from 'w-dwdata-source/src/WDwdataSource.mjs'
+import runtime from './runtime.mjs'
+import { DOWNLOAD_KEYS, downloadDataDetail } from './downloadData.mjs'
 
 
 //預設之起日(來源可回應之最早日), 預設即下載全部歷史
@@ -24,7 +25,7 @@ let SAVE_KEYS = [...DOWNLOAD_KEYS, 'dayStart', 'fdData']
  */
 let readSaveStrict = (rd) => {
     let dayStart = rd.strict('dayStart', DAY_START, isday, 'a date string YYYY-MM-DD')
-    let fdData = readFdData(rd)
+    let fdData = readFdWrite(rd)
     return { dayStart, fdData }
 }
 
@@ -70,8 +71,8 @@ let saveWithSettings = async (s) => {
     }
 
     //timeEnd, UTC之明日(涵蓋當地時區領先UTC之今日; 其後無資料, 多要無妨)
-    let tReq = timers.now()
-    let timeEnd = addDay(new Date(tReq).toISOString().slice(0, 10), 1)
+    let tReq = runtime.timers.now()
+    let timeEnd = addDay(date2dayTZ(tReq, 'UTC'), 1)
     if (dayStart > timeEnd) { //addDay回''(UTC之今日為9999-12-31, 或時鐘超出0000~9999年)時亦取起日: ''小於任何日字串
         timeEnd = dayStart
     }

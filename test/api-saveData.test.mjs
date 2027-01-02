@@ -1,31 +1,29 @@
 import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
-import timers from '../src/timers.mjs'
-import { resetGate } from '../src/requestChart.mjs'
 import { DAY_START } from '../src/saveData.mjs'
 import { YAHOO_MARKET } from '../src/yahooSymbol.mjs'
 import createDwdata, { checkMarket, readSave } from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
 import createFakeServer from './tools/fakeServer.mjs'
+import { setClock, restoreClock } from './tools/fakeClock.mjs'
 import { tsLocal, makeResult, body, bodyErr } from './tools/chartData.mjs'
 
 
 //規格: sgud/rule/rulebook.md 之 W12(存檔: 每個標的一個檔、每次整檔原子覆寫、還原價回溯改變之處置、無資料與失敗不覆蓋)、W9(選項之檢測)、W15(快照與絕對路徑)、W20(檔名對應)
 
-let { saveData, downloadData } = createDwdata(fx.market)
+let { saveData, downloadData, syncData } = createDwdata(fx.market)
 let M = checkMarket(fx.market)
 
 let fdRoot = path.resolve('./test/_tmp/api-saveData')
 let server = null
-let sleepReal = timers.sleep
-let nowReal = timers.now
+let c = null //假時鐘與其事件(tools/fakeClock.mjs)
 let logReal = console.log
 
 //now, 固定之現在: 2026-06-15T12:00:00Z
 let NOW = Date.parse('2026-06-15T12:00:00Z')
 
-let o = (x = {}) => ({ endpoint: server.url, timeInterval: 0, fdData: fdRoot, ...x })
+let o = (x = {}) => ({ endpoint: server.url, timeInterval: 0, fdData: fdRoot, ...x, onTrace: c.trace(x.onTrace) })
 let ok200 = (r0) => ({ status: 200, body: body(r0) })
 
 let captureLog = async (fn) => {
@@ -74,10 +72,8 @@ describe('api-saveData', function() {
 
     beforeEach(function() {
         server.reset()
-        timers.sleep = async () => {}
-        timers.now = () => NOW
+        c = setClock(NOW)
         console.log = logReal
-        resetGate()
     })
 
     afterEach(function() {
@@ -85,10 +81,8 @@ describe('api-saveData', function() {
     })
 
     after(async function() {
-        timers.sleep = sleepReal
-        timers.now = nowReal
+        restoreClock()
         console.log = logReal
-        resetGate()
         await server.close()
         fs.rmSync(fdRoot, { recursive: true, force: true })
     })
@@ -209,13 +203,24 @@ describe('api-saveData', function() {
         ]
         for (let [script, kind, halted, n] of cases) {
             server.reset()
+            c = setClock(NOW) //前一格之停抓不影響本格
             server.push(...script)
             let { r } = await captureLog(() => saveData('s5', fx.symbol, o()))
             assert.deepStrictEqual([r.status, r.kind, r.halted, r.attempts, r.n], ['failed', kind, halted, n, 0], kind)
             assert.strictEqual(fs.readFileSync(fpOf('s5'), 'utf8'), before, kind)
         }
+        //停抓中(前一代號之429): 不送出、不寫檔; 狀態為null, attempts為0
+        server.reset()
+        c = setClock(NOW)
+        server.push({ status: 429, body: 'x', headers: { 'Retry-After': '120' } }, ok200(makeResult(5)))
+        let { r: rs, ls } = await captureLog(async () => [await saveData('s5', '5678', o()), await saveData('s5', fx.symbol, o())])
+        assert.deepStrictEqual(rs.map((r) => [r.status, r.kind, r.httpStatus, r.attempts, r.halted]), [['failed', 'rateLimited', 429, 1, true], ['failed', 'rateLimited', null, 0, true]])
+        assert.deepStrictEqual(ls, ['can not get data for symbol[5678.TA] kind[rateLimited] status[429] code[null] attempts[1]', `can not get data for symbol[${fx.code}] kind[rateLimited] status[null] code[null] attempts[0]`])
+        assert.strictEqual(server.reqs().length, 1)
+        assert.strictEqual(fs.readFileSync(fpOf('s5'), 'utf8'), before)
         //新名稱之失敗: 不建資料夾
         server.reset()
+        c = setClock(NOW)
         server.push({ status: 400, body: 'x' })
         await captureLog(() => saveData('s5new', fx.symbol, o()))
         assert.strictEqual(fs.existsSync(path.join(fdRoot, 's5new')), false)
@@ -224,9 +229,9 @@ describe('api-saveData', function() {
     it('S6 name須可作為單一資料夾名稱: 無效即拋(先於連網與建夾, 訊息為wsemi之chkPath之分層訊息且不帶輸入值)', async function() {
         let MSG = 'invalid name: must be a single file or folder name (no path separators, not \'.\' or \'..\', no control characters or <>:"|?*, no trailing dot or space, not a Windows reserved device name)'
         let MSG_STR = 'invalid name: must be a non-empty string'
-        let bads = ['.', '..', '../x', 'a/b', 'a\\b', 'a.', 'a ', 'CON', 'con.txt', 'nul', 'Aux', 'com1', 'lpt9.x', 'a:b', 'a*b', 'a?b', 'a"b', 'a<b', 'a|b', 'a\nb'].map((n) => [n, MSG])
-        bads.push(['a\u0000b', 'invalid name: must not contain a NUL character'])
-        for (let n of ['', null, undefined, 5, {}, [], true]) {
+        let bads = ['.', '..', '../x', 'a/b', 'a\\b', 'a.', 'a ', 'CON', 'con.txt', 'nul', 'Aux', 'com1', 'COM0', 'lpt9.x', 'conin$', 'CON .x', 'a:b', 'D:', 'a*b', 'a?b', 'a"b', 'a<b', 'a>b', 'a|b', 'a\nb', 'a\u001fb', 'SECRET/x'].map((n) => [n, MSG])
+        bads.push(['a\u0000b', 'invalid name: must not contain a NUL character'], ['\u0000', 'invalid name: must not contain a NUL character'])
+        for (let n of ['', null, undefined, 5, {}, [], ['a'], true]) {
             bads.push([n, MSG_STR])
         }
         for (let [n, msg] of bads) {
@@ -240,7 +245,7 @@ describe('api-saveData', function() {
         assert.strictEqual(server.reqs().length, 0)
         assert.strictEqual(fs.existsSync(path.resolve(fdRoot, '../x')), false) //'../x'不會建在fdData之外
         //合法之名稱(含非ASCII)
-        for (let n of ['sp100', 'a.b', 'A_b-1', 'com10', 'console', 'a.b.c', '.hidden', 'a..b', 'a b', '台股50', 'x'.repeat(64)]) {
+        for (let n of ['sp100', 'a.b', 'A_b-1', 'com10', 'console', 'a.b.c', '.hidden', 'a..b', 'a b', '台股50', 'x'.repeat(64), 'CONX', 'nul1', ' a', `a${String.fromCharCode(0x3000)}b`]) {
             server.reset()
             server.push(ok200(makeResult(2)))
             let res = await saveData(n, fx.symbol, o())
@@ -303,7 +308,9 @@ describe('api-saveData', function() {
             let r = readSave(M, 'saveData', 'n', fx.symbol, opt)
             assert.deepStrictEqual([r.code, r.dayStart, r.fp], [fx.code, '1900-01-01', path.resolve('./data', 'n', `${fx.code}.json`)])
         }
-        assert.strictEqual(readSave(M, 'saveData', 'n', fx.symbol, { fdData: './x/y' }).fp, path.resolve('./x/y', 'n', `${fx.code}.json`))
+        for (let fdData of ['./x/y', './x', 'D:/x/y', '../up', '/abs', 'a b', '台股', 'console', '.hidden']) { //只取得路徑, 不寫入
+            assert.strictEqual(readSave(M, 'saveData', 'n', fx.symbol, { fdData }).fp, path.resolve(fdData, 'n', `${fx.code}.json`), fdData)
+        }
         let g = {}
         Object.defineProperty(g, 'fdData', {
             get: () => {
@@ -312,7 +319,7 @@ describe('api-saveData', function() {
         })
         //訊息為wsemi之chkPath之分層訊息(讀取拋錯與非字串同'non-empty string')
         let MSG_STR = 'invalid opt.fdData: must be a non-empty string'
-        let bads = [[{ fdData: '' }, MSG_STR], [{ fdData: 5 }, MSG_STR], [{ fdData: 'a\u0000b' }, 'invalid opt.fdData: must not contain a NUL character'], [{ fdData: {} }, MSG_STR], [{ fdData: ['./x'] }, MSG_STR], [{ fdData: true }, MSG_STR]].map(([x, msg]) => [{ endpoint: server.url, timeInterval: 0, ...x }, msg])
+        let bads = [[{ fdData: '' }, MSG_STR], [{ fdData: 5 }, MSG_STR], [{ fdData: false }, MSG_STR], [{ fdData: 'a\u0000b' }, 'invalid opt.fdData: must not contain a NUL character'], [{ fdData: '\u0000' }, 'invalid opt.fdData: must not contain a NUL character'], [{ fdData: {} }, MSG_STR], [{ fdData: ['./x'] }, MSG_STR], [{ fdData: true }, MSG_STR]].map(([x, msg]) => [{ endpoint: server.url, timeInterval: 0, ...x }, msg])
         bads.push([g, MSG_STR])
         for (let [opt, msg] of bads) {
             let err = await rejected(saveData('s10', fx.symbol, opt))
@@ -374,12 +381,14 @@ describe('api-saveData', function() {
         fs.mkdirSync(other, { recursive: true })
         server.push({ status: 500, body: 'x' }, ok200(makeResult(3)))
         //第1次嘗試失敗後之重試等待時改變工作目錄
-        timers.sleep = async () => {
-            process.chdir(other)
+        let onTrace = (e) => {
+            if (e.type === 'retry') {
+                process.chdir(other)
+            }
         }
         let res = null
         try {
-            res = await saveData('n', fx.symbol, o({ fdData: rel }))
+            res = await saveData('n', fx.symbol, o({ fdData: rel, onTrace }))
         }
         finally {
             process.chdir(cwd0)
@@ -420,8 +429,7 @@ describe('api-saveData', function() {
                 //前提: 時區確已切換(否則本案分不出誤用本機時間之實作)
                 assert.deepStrictEqual([new Date(Date.parse('2026-01-01T00:00:00Z')).getTimezoneOffset(), new Date(Date.parse('2026-07-01T00:00:00Z')).getTimezoneOffset()], [offJan, offJul], tz)
                 for (let [iso, tomorrow] of cases) {
-                    let t = Date.parse(iso)
-                    timers.now = () => t
+                    c = setClock(Date.parse(iso))
                     server.reset()
                     server.push(ok200(makeResult(3, { start: '1999-01-04' }))) //各案之現在皆晚於1999年: 列皆在期間內
                     let res = await saveData('s15', fx.symbol, o())
@@ -444,7 +452,7 @@ describe('api-saveData', function() {
 
     it('S16 迄日與起日之邊界: 起日為今日、明日(起訖相同)、明日之後; 現在之今日為9999-12-31或超出0000~9999年時迄日取起日; 年份0000~0099不對映為19xx', async function() {
         //W12: 起日晚於UTC之明日者迄日取起日; 來源之列(15、16、17日)只寫期間內者
-        timers.now = () => Date.parse('2026-06-15T12:00:00Z') //明日2026-06-16
+        c = setClock(Date.parse('2026-06-15T12:00:00Z')) //明日2026-06-16
         let bounds = [ //[dayStart, dayEnd, 寫入之首列日, 末列日]
             ['2026-06-15', '2026-06-16', '2026-06-15', '2026-06-16'],
             ['2026-06-16', '2026-06-16', '2026-06-16', '2026-06-16'], //起訖相同
@@ -462,14 +470,14 @@ describe('api-saveData', function() {
         }
         //迄日與檔頭之fetchedAt取自呼叫開始時之同一時刻(其後時鐘跨過UTC午夜亦然)
         let nCall = 0
-        timers.now = () => Date.parse(nCall++ === 0 ? '2026-06-15T23:59:59.999Z' : '2026-06-16T00:00:00.000Z')
+        c.clock.now = () => Date.parse(nCall++ === 0 ? '2026-06-15T23:59:59.999Z' : '2026-06-16T00:00:00.000Z')
         server.reset()
         server.push(ok200(makeResult(3, { start: '2026-06-15' })))
         await saveData('s16t', fx.symbol, o())
         let jt = readJson(fpOf('s16t'))
         assert.deepStrictEqual([jt.dayEnd, jt.fetchedAt], ['2026-06-16', '2026-06-15T23:59:59.999Z'])
         //日字串之上限: 明日為9999-12-31時照取(period2夾在來源可回應之最晚)
-        timers.now = () => Date.parse('9999-12-30T23:59:59.999Z')
+        c = setClock(Date.parse('9999-12-30T23:59:59.999Z'))
         server.reset()
         server.push({ status: 400, body: bodyErr('Bad Request', 'Data doesn\'t exist for startDate = 1, endDate = 2') })
         await saveData('s16m', fx.symbol, o({ dayStart: '2020-01-05' }))
@@ -477,7 +485,7 @@ describe('api-saveData', function() {
         assert.ok(server.reqs()[0].url.includes('&period2=9999999999&'), server.reqs()[0].url)
         //明日不存在(日字串只到9999-12-31): 迄日取起日, 請求仍送出(不因迄日無法表示而不下載)
         for (let iso of ['9999-12-31T12:00:00.000Z', '+010000-01-01T00:00:00.000Z', '-000001-06-15T00:00:00.000Z']) {
-            timers.now = () => Date.parse(iso)
+            c = setClock(Date.parse(iso))
             server.reset()
             server.push({ status: 400, body: bodyErr('Bad Request', 'Data doesn\'t exist for startDate = 1, endDate = 2') })
             let res = await saveData('s16x', fx.symbol, o({ dayStart: '2020-01-05' }))
@@ -488,7 +496,7 @@ describe('api-saveData', function() {
         }
         //年份0000~0099: 明日仍在同一世紀(以useShowLog之訊息觀察迄日; 此時請求之期間在來源可回應範圍外, 不送出請求)
         for (let [iso, tomorrow] of [['0000-02-28T12:00:00.000Z', '0000-02-29'], ['0050-12-31T12:00:00.000Z', '0051-01-01'], ['0099-12-31T12:00:00.000Z', '0100-01-01']]) {
-            timers.now = () => Date.parse(iso)
+            c = setClock(Date.parse(iso))
             server.reset()
             let { r, ls } = await captureLog(() => saveData('s16y', fx.symbol, o({ dayStart: '0000-01-01', useShowLog: true })))
             assert.strictEqual(r.status, 'nodata', iso)
@@ -500,17 +508,36 @@ describe('api-saveData', function() {
     it('S17 name或fdData為純空白: 兩入口皆於連網與建夾之前拒絕, 不寫到名稱為空白之資料夾', async function() {
         //W12; 假伺服器不給資料(回410), 故未拒絕時亦不會寫檔
         let wide = String.fromCharCode(0x3000)
-        let cases = [
-            [wide, o(), 'invalid name: must be a non-blank string'],
-            ['s17', o({ fdData: '   ' }), 'invalid opt.fdData: must be a non-blank string'],
-            ['s17', o({ fdData: wide }), 'invalid opt.fdData: must be a non-blank string'],
-            ['s17', o({ fdData: `./test/_tmp/${wide}` }), 'invalid opt.fdData: must not contain a blank path segment'],
-        ]
+        let cases = []
+        for (let v of [' ', '   ', '\t', wide, String.fromCharCode(0xa0), String.fromCharCode(0xfeff)]) {
+            cases.push([v, o(), 'invalid name: must be a non-blank string'], ['s17', o({ fdData: v }), 'invalid opt.fdData: must be a non-blank string'])
+        }
+        for (let fdData of [`./test/_tmp/${wide}`, './test/_tmp/  ', './test/_tmp/ /b', 'C:  ', `./${wide}/x`]) {
+            cases.push(['s17', o({ fdData }), 'invalid opt.fdData: must not contain a blank path segment'])
+        }
         for (let [name, opt, msg] of cases) {
             assert.strictEqual((await rejected(saveData(name, fx.symbol, opt))).message, msg)
             assert.throws(() => readSave(M, 'syncData', name, fx.symbol, opt), (err) => err.message === msg)
         }
         assert.strictEqual(server.reqs().length, 0)
+        //首尾或中間帶空白之名稱、空之段(連續之分隔字元)照收(只取得路徑, 不寫入)
+        for (let fdData of [' a', 'a b', `a${wide}b`, './a b/c', 'a//b', './']) {
+            assert.strictEqual(readSave(M, 'syncData', 's17', fx.symbol, o({ fdData })).fp, path.resolve(fdData, 's17', `${fx.code}.json`), JSON.stringify(fdData))
+        }
+    })
+
+    it('S19 fdData含不成對之代理碼元(無法以UTF-8表示, 寫入會落到另一個名稱): 兩入口皆於連網與建夾之前拒絕; 成對者(如表情符號)照收', async function() {
+        //W12; 假伺服器不給資料(回410), 故未拒絕時亦不會寫檔
+        let msg = 'invalid opt.fdData: must not contain a lone surrogate'
+        for (let u of ['\uD800', '\uDC00', 'a\uD83D', '\uDE00b', '\uDE00\uD83D']) {
+            for (let fdData of [`./test/_tmp/${u}`, `./test/_tmp/${u}/y`]) {
+                assert.strictEqual((await rejected(saveData('s19', fx.symbol, o({ fdData })))).message, msg, JSON.stringify(fdData))
+                assert.throws(() => syncData('s19', fx.symbol, o({ fdData })), (err) => err.message === msg, JSON.stringify(fdData))
+            }
+        }
+        assert.strictEqual(server.reqs().length, 0)
+        let fdData = './test/_tmp/\uD83D\uDE00'
+        assert.strictEqual(readSave(M, 'saveData', 's19', fx.symbol, o({ fdData })).fp, path.resolve(fdData, 's19', `${fx.code}.json`))
     })
 
     it('S18 fdData含Windows保留裝置名或尾端為點或空白之名稱(Windows): 兩入口皆於連網與建夾之前拒絕', async function() {
@@ -519,13 +546,17 @@ describe('api-saveData', function() {
             this.skip()
         }
         let msg = 'invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space'
-        for (let seg of ['con', 'NUL', 'com1', 'x.', 'x ']) {
+        for (let seg of ['con', 'NUL', 'com1', 'aux', 'x.', 'x ']) {
             for (let fdData of [`./test/_tmp/${seg}`, `./test/_tmp/${seg}/y`]) {
                 assert.strictEqual((await rejected(saveData('s18', fx.symbol, o({ fdData })))).message, msg, fdData)
                 assert.throws(() => readSave(M, 'syncData', 's18', fx.symbol, o({ fdData })), (err) => err.message === msg, fdData)
             }
         }
         assert.strictEqual(server.reqs().length, 0)
+        //.與..為相對路徑之段; 帶副檔名或僅以保留名起首者不在此限(只取得路徑, 不寫入)
+        for (let fdData of ['.', '..', './', '../..', './a.b/c', 'com10', 'a/conx', 'nul.d']) {
+            assert.strictEqual(readSave(M, 'saveData', 's18', fx.symbol, o({ fdData })).fp, path.resolve(fdData, 's18', `${fx.code}.json`), fdData)
+        }
     })
 
 })

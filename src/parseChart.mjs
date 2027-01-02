@@ -20,18 +20,7 @@ let isPos = (v) => {
  * @returns {String|null} 回傳日期字串，sec非有限數字或超出可表示範圍時為null
  */
 let toLocalDay = (sec, off) => {
-    if (typeof sec !== 'number' || !Number.isFinite(sec)) {
-        return null
-    }
-    let ms = (sec + off) * 1000
-    if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) {
-        return null
-    }
-    let s = new Date(ms).toISOString().slice(0, 10)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) { //年份超出0000~9999時為'+010000-..'或'-000001-..'
-        return null
-    }
-    return s
+    return typeof sec === 'number' ? date2dayTZ((sec + off) * 1000, 'UTC') || null : null
 }
 
 

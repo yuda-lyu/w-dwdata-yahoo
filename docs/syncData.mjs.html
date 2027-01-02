@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeSync">makeSync</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
     
 </nav>
 
@@ -45,8 +45,9 @@
     
     <section>
         <article>
-            <pre class="prettyprint source linenums"><code>import getTrace from 'wsemi/src/getTrace.mjs'
-import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+            <pre class="prettyprint source linenums"><code>import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import { createSync } from 'w-dwdata-source/src/WDwdataSource.mjs'
+import runtime from './runtime.mjs'
 import { SAVE_KEYS, saveWithSettings } from './saveData.mjs'
 
 
@@ -71,69 +72,29 @@ let readSyncInterval = (rd) => {
 
 
 /**
- * 建立定時同步之任務(內部使用，供syncData)。設定已於建立時檢測並存為快照(含絕對路徑fp與timeSyncInterval)，每輪以同一快照呼叫。
- * run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；'syncDone'送出時該輪已結束，故於其回調內呼叫run()即立即執行新一輪；某輪失敗只印出，下一輪再試。
+ * 建立定時同步之任務(內部使用，供syncData)：計時、不重入、停止與重新開始由w-dwdata-source之createSync處理，各輪以同一快照(設定已於建立時檢測，含絕對路徑fp)執行saveWithSettings。
+ * 某輪拋錯者於此印出(底層之訊息不帶代號)，以status為'error'、kind為空字串回報，下一輪再試。各輪之觀察事件經signal.onTrace送出(stop之後不再送出)；stop不中斷進行中之輪，該輪照常完成並存檔。
  *
- * @function createSync
+ * @function makeSync
  * @param {Object} s - 設定，同saveWithSettings，另有timeSyncInterval
  * @returns {Object} 回傳物件 { run, stop }
  */
-let createSync = (s) => {
-    let trace = getTrace({ onTrace: s.onTrace })
-    let t = null
-    let busy = false
-    let n = 0
-
-    let core = () => {
-        if (busy) {
-            return
+let makeSync = (s) => {
+    let runRound = async (signal) => {
+        try {
+            return await saveWithSettings({ ...s, onTrace: signal.onTrace })
         }
-        busy = true
-        n++
-        let k = n
-        if (trace) {
-            trace('syncRun', { n: k })
+        catch (err) {
+            console.log(`can not sync data for symbol[${s.code}] ${getDiagBriefErr(err, { format: 'text', nested: ['cause'] })}`)
+            return { status: 'error', kind: '' }
         }
-        //busy於送出syncDone之前即放開, 使其回調內之run()立即執行新一輪; 之後不得再放開(新一輪可能已在進行)
-        saveWithSettings(s)
-            .then((res) => {
-                busy = false
-                if (trace) {
-                    trace('syncDone', { n: k, status: res.status, kind: res.kind })
-                }
-            })
-            .catch((err) => {
-                busy = false
-                console.log(`can not sync data for symbol[${s.code}] ${getDiagBriefErr(err, { format: 'text', nested: ['cause'] })}`)
-                if (trace) {
-                    trace('syncDone', { n: k, status: 'error', kind: '' })
-                }
-            })
     }
-
-    //run, 先裝好計時器再立即執行一輪: 首輪之回調內呼叫stop()時計時器已存在而被清除(原型先執行一輪再裝計時器, 回調內stop()後仍裝上)
-    let run = () => {
-        clearInterval(t)
-        t = setInterval(() => {
-            core()
-        }, s.timeSyncInterval)
-        core()
-    }
-
-    let stop = () => {
-        clearInterval(t)
-        t = null
-    }
-
-    return {
-        run,
-        stop,
-    }
+    return createSync(runRound, { timeSyncInterval: s.timeSyncInterval, label: 'w-dwdata-yahoo', timers: runtime.timers, onTrace: s.onTrace })
 }
 
 
-export { TIME_SYNC_INTERVAL, SYNC_KEYS, readSyncInterval, createSync }
-export default createSync
+export { TIME_SYNC_INTERVAL, SYNC_KEYS, readSyncInterval, makeSync }
+export default makeSync
 </code></pre>
         </article>
     </section>
@@ -148,7 +109,7 @@ export default createSync
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 10:28:00 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Jan 02 2027 14:26:53 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

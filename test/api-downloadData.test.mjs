@@ -1,10 +1,10 @@
 import assert from 'assert'
-import timers from '../src/timers.mjs'
-import { resetGate, USER_AGENT } from '../src/requestChart.mjs'
-import { downloadDataDetail, toEndpoint, ENDPOINT } from '../src/downloadData.mjs'
+import { USER_AGENT } from '../src/requestChart.mjs'
+import { downloadDataDetail, ENDPOINT } from '../src/downloadData.mjs'
 import createDwdata, { checkMarket, readDownload } from '../src/createDwdata.mjs'
 import fx from './tools/fixture.mjs'
 import createFakeServer from './tools/fakeServer.mjs'
+import { setClock, restoreClock, waitUntil } from './tools/fakeClock.mjs'
 import { tsLocal, bar, makeResult, body, bodyErr } from './tools/chartData.mjs'
 
 
@@ -17,13 +17,11 @@ let M = checkMarket(fx.market)
 let detailOf = (symbol, timeStart, timeEnd, opt) => downloadDataDetail(readDownload(M, symbol, timeStart, timeEnd, opt))
 
 let server = null
-let waits = []
-let sleepReal = timers.sleep
-let nowReal = timers.now
+let c = null //假時鐘與其事件(tools/fakeClock.mjs)
 let logReal = console.log
 
 //o, 指向假伺服器之選項(不節制)
-let o = (x = {}) => ({ endpoint: server.url, timeInterval: 0, ...x })
+let o = (x = {}) => ({ endpoint: server.url, timeInterval: 0, ...x, onTrace: c.trace(x.onTrace) })
 
 //captureLog, 擷取console.log之輸出
 let captureLog = async (fn) => {
@@ -60,13 +58,8 @@ describe('api-downloadData', function() {
 
     beforeEach(function() {
         server.reset()
-        waits = []
-        timers.sleep = async (ms) => {
-            waits.push(ms)
-        }
-        timers.now = nowReal
+        c = setClock()
         console.log = logReal
-        resetGate()
     })
 
     afterEach(function() {
@@ -74,10 +67,8 @@ describe('api-downloadData', function() {
     })
 
     after(async function() {
-        timers.sleep = sleepReal
-        timers.now = nowReal
+        restoreClock()
         console.log = logReal
-        resetGate()
         await server.close()
     })
 
@@ -141,12 +132,11 @@ describe('api-downloadData', function() {
         empties.push(ok200(bad))
         for (let e of empties) {
             server.reset()
-            waits = []
             server.push(e)
             let r = await downloadData(fx.symbol, '2020-01-02', '2020-01-31', o())
             assert.deepStrictEqual(r, [], JSON.stringify(e.body).slice(0, 50))
             assert.strictEqual(server.reqs().length, 1) //不重試
-            assert.deepStrictEqual(waits, [])
+            assert.deepStrictEqual(c.waits(), [])
             //useEvents
             server.reset()
             server.push(e)
@@ -164,9 +154,11 @@ describe('api-downloadData', function() {
             [[{ status: 429, body: 'x', headers: { 'Retry-After': '61' } }], 1, 'rateLimited'],
             [[{ status: 403, body: 'a' }, { status: 403, body: 'b' }, { status: 403, body: 'c' }, { status: 403, body: 'd' }], 4, 'blocked'],
             [[{ status: 401, body: 'x' }], 1, 'httpError'],
+            [[{ status: 200, partial: '{', headers: { 'Content-Length': String(64 * 1024 * 1024 + 1) } }], 1, 'tooLarge'], //本體超過上限: 不重試
         ]
         for (let [script, n, kind] of cases) {
             server.reset()
+            c = setClock() //前一格之停抓不影響本格
             server.push(...script)
             let { r, ls } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-31', o()))
             assert.strictEqual(r, undefined, kind)
@@ -181,8 +173,14 @@ describe('api-downloadData', function() {
         //逾時
         server.reset()
         server.push({ hang: true })
-        let { r: r2 } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-31', o({ timeRequest: 200, retryTimes: 0 })))
+        let { r: r2, ls } = await captureLog(async () => {
+            let p = downloadData(fx.symbol, '2020-01-02', '2020-01-31', o({ timeRequest: 200, retryTimes: 0 }))
+            await waitUntil(() => server.reqs().length === 1)
+            c.clock.advance(200)
+            return p
+        })
         assert.strictEqual(r2, undefined)
+        assert.ok(ls[0].startsWith(`can not get data for symbol[${fx.code}] kind[timeout] status[null]`), ls[0])
         server.end()
     })
 
@@ -227,27 +225,23 @@ describe('api-downloadData', function() {
         server.push({ status: 500, body: 'a' }, { status: 500, body: 'b' }, { status: 500, body: 'c' }, ok200(makeResult(2)))
         let { r, ls } = await captureLog(() => downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ retryTimes: -1, timeRetry: 'x', timeRetryMax: 1.5, timeRequest: 0, userAgent: '', useShowLog: 'yes', timeInterval: 0 })))
         assert.strictEqual(r.length, 2)
-        assert.deepStrictEqual(waits, [1000, 3000, 9000])
+        assert.deepStrictEqual(c.waits(), [1000, 3000, 9000])
         assert.strictEqual(server.reqs()[0].headers['user-agent'], USER_AGENT)
         assert.deepStrictEqual(ls, []) //useShowLog無效 ⇒ 預設false, 不印
-        //timeInterval無效(負數)改用預設700: 兩次請求之第2次節制等待700(注入之時鐘)
-        let clock = 3000000
-        timers.now = () => clock
-        let gates = []
+        //timeInterval無效(負數)改用預設700: 兩次請求之第2次節制等待700
         server.reset()
-        waits = []
+        c = setClock()
         server.push(ok200(makeResult(2)), ok200(makeResult(2)))
         for (let k = 0; k < 2; k++) {
-            await downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ timeInterval: -1, onTrace: (e) => e.type === 'gate' && gates.push(e.ms) }))
+            await downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ timeInterval: -1 }))
         }
-        assert.deepStrictEqual(gates, [700])
-        timers.now = nowReal
+        assert.deepStrictEqual(c.of('gate').map((e) => e.ms), [700])
         //數字字串轉為數值
         server.reset()
-        waits = []
+        c = setClock()
         server.push({ status: 500, body: 'a' }, ok200(makeResult(2)))
         await downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ retryTimes: '1', timeRetry: ' 20 ' }))
-        assert.deepStrictEqual(waits, [20])
+        assert.deepStrictEqual(c.waits(), [20])
         //指定userAgent
         server.reset()
         server.push(ok200(makeResult(2)))
@@ -296,15 +290,15 @@ describe('api-downloadData', function() {
             r0.meta.currentTradingPeriod = { regular: { start: S, end: E } }
             return r0
         }
-        timers.now = () => (S + 3600) * 1000 //盤中
+        c = setClock((S + 3600) * 1000) //盤中
         server.push(ok200(mk()), ok200(mk()), ok200(mk()))
         let a = await downloadData(fx.symbol, '2020-01-07', '2020-01-09', o())
         assert.deepStrictEqual(a.map((v) => v.time.slice(0, 10)), ['2020-01-07', '2020-01-08'])
         let b = await downloadData(fx.symbol, '2020-01-07', '2020-01-09', o({ useOpenBar: true }))
         assert.strictEqual(b.length, 3)
-        timers.now = () => (E + 60) * 1000 //收盤後
-        let c = await downloadData(fx.symbol, '2020-01-07', '2020-01-09', o())
-        assert.strictEqual(c.length, 3)
+        c = setClock((E + 60) * 1000) //收盤後
+        let d = await downloadData(fx.symbol, '2020-01-07', '2020-01-09', o())
+        assert.strictEqual(d.length, 3)
     })
 
     it('D10 期間之邊界: 迄日早於1900年不送出請求而回[]; 起日早於1900年之period1夾在1900-01-01; 迄日過遠之period2夾在上限', async function() {
@@ -415,16 +409,27 @@ describe('api-downloadData', function() {
             ['http://127.0.0.1/a@b/', 'http://127.0.0.1/a@b/'], //路徑之'@'可用
         ]
         for (let [v, u] of cases) {
-            assert.strictEqual(toEndpoint(v), u, v)
-        }
-        for (let e of bads) {
-            assert.strictEqual(toEndpoint(e), null, JSON.stringify(e))
+            assert.strictEqual(readDownload(M, fx.symbol, '2020-01-02', '2020-01-03', { endpoint: v }).endpoint, u, v)
         }
         //未帶結尾斜線之假伺服器網址: 補上後送出
         server.push(ok200(makeResult(2)))
         let r = await downloadData(fx.symbol, '2020-01-02', '2020-01-03', o({ endpoint: server.url.replace(/\/$/, '') }))
         assert.strictEqual(r.length, 2)
         assert.ok(server.reqs()[0].url.startsWith(`/v8/finance/chart/${fx.code}?`), server.reqs()[0].url)
+    })
+
+    it('D17 停抓跨代號: 某代號得429且Retry-After過長後, 其後各代號之下載不送出而回undefined並印出原因; 期滿後照常', async function() {
+        //W7、W11
+        server.push({ status: 429, body: 'x', headers: { 'Retry-After': '120' } }, ok200(makeResult(2)))
+        let get = (symbol) => captureLog(() => downloadData(symbol, '2020-01-02', '2020-01-03', o()))
+        await get(fx.symbol)
+        let { r, ls } = await get('5678')
+        assert.deepStrictEqual([r, ls, server.reqs().length], [undefined, ['can not get data for symbol[5678.TA] kind[rateLimited] status[null] code[null] attempts[0]'], 1])
+        let d = await captureLog(() => detailOf('5678', '2020-01-02', '2020-01-03', o()))
+        assert.deepStrictEqual([d.r.kind, d.r.httpStatus, d.r.attempts, d.r.halted], ['rateLimited', null, 0, true])
+        c.clock.advance(120000)
+        assert.strictEqual((await get('5678')).r.length, 2)
+        assert.strictEqual(server.reqs().length, 2)
     })
 
     it('D15 遠端之錯誤碼(chart.error.code)印出前經遮罩: 控制字元換成?, 至多40字元', async function() {

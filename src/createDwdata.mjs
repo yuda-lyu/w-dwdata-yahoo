@@ -2,12 +2,14 @@ import path from 'path'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isErr from 'wsemi/src/isErr.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import pm2resolve from 'wsemi/src/pm2resolve.mjs'
+import { checkName, checkTimes } from 'w-dwdata-source/src/WDwdataSource.mjs'
 import { makeView } from './opts.mjs'
 import { toYahooSymbol } from './yahooSymbol.mjs'
-import { checkName, fileNameOf } from './checkPaths.mjs'
-import { DOWNLOAD_KEYS, checkTimes, readDownloadStrict, readDownloadRun, downloadDataDetail } from './downloadData.mjs'
+import { fileNameOf } from './checkPaths.mjs'
+import { DOWNLOAD_KEYS, readDownloadStrict, readDownloadRun, downloadDataDetail } from './downloadData.mjs'
 import { SAVE_KEYS, readSaveStrict, saveWithSettings } from './saveData.mjs'
-import { SYNC_KEYS, readSyncInterval, createSync } from './syncData.mjs'
+import { SYNC_KEYS, readSyncInterval, makeSync } from './syncData.mjs'
 
 
 let MSG_MARKET = 'invalid market: must be a readable object'
@@ -95,12 +97,7 @@ let normalizeCode = (m, symbol, view) => {
         throw new Error('invalid symbol: must be a valid symbol')
     }
     if (typeof r !== 'string' || toYahooSymbol(r) !== r) {
-        try {
-            r.catch(() => {}) //誤寫成async者回傳之Promise: 其拒絕標記為已處理(同wsemi之getTrace對onTrace之回傳), 不使行程因未處理之拒絕而結束
-        }
-        catch (err) {
-            //非Promise
-        }
+        pm2resolve(() => r)() //誤寫成async者回傳之Promise: 其拒絕標記為已處理, 不使行程因未處理之拒絕而結束
         throw new Error('invalid market.normalizeSymbol: must return a normalized Yahoo symbol')
     }
     return r
@@ -239,7 +236,8 @@ let createDwdata = (market) => {
      * 資料來源為公開之圖表介面(非官方介面，無服務保證，格式與可用性可能不預告改變)，只送出代號與期間，不需金鑰；以Node內建之fetch請求。
      * 各列之日期為交易所當地之交易日(依來源所附之時區名逐筆換算，含日光節約)。價格之意義：Open、High、Low、Close為已依分割調整(未依除權息調整)之價格，AdjClose為再依除權息調整之收盤，OpenAdj、HighAdj、LowAdj、CloseAdj為各價乘以(AdjClose/Close)之還原價(CloseAdj恆等於AdjClose)。還原價會隨日後之除權息回溯改變，詳見README。
      * 清理規則：開高低收或還原收盤有缺或非正之日剔除；同一交易日有多筆時留最後一筆；日期嚴格遞增；尚未收盤之當日列預設剔除(opt.useOpenBar為true時保留)。
-     * 請求失敗時重試(預設3次，間隔1、3、9秒)：連線錯誤、逾時、HTTP 5xx、429(有Retry-After且不超過opt.timeRetryMax時依之)、403、HTTP 2xx而回應不合格式、轉址至與endpoint不同源之網址；400與其餘4xx不重試。任兩次請求之送出於同一行程之同一執行緒內至少相隔opt.timeInterval毫秒(預設700；worker_threads之各執行緒各自節制)。
+     * 請求失敗時重試(預設3次，間隔1、3、9秒)：連線錯誤、逾時、HTTP 5xx、429(429與503有Retry-After且不超過opt.timeRetryMax時依之)、403、HTTP 2xx而回應不合格式、不跟隨之轉址(至不同源之網址，或同源而超過5次)；400與其餘4xx、本體超過64 MiB者不重試。對同一主機任兩次請求之送出於同一行程之同一執行緒內至少相隔opt.timeInterval毫秒(預設700；worker_threads之各執行緒各自節制)。
+     * 停抓：429或403用盡重試，或429之Retry-After超過opt.timeRetryMax時，於Retry-After所示之時間(無則10分鐘，至多24小時)內停抓同一主機，同一行程內其後之各呼叫(不限代號)皆受限：剩餘時間不超過其opt.timeRetryMax者等待後送出，超過者不送出而以請求失敗回報(kind為'rateLimited')。
      * 回傳：成功時為日線陣列(期間內無交易日、代號無資料、期間在未來等無資料者為空陣列[])；請求失敗(重試後仍失敗、回應不合格式、參數被來源拒絕)時為undefined(並以console.log印出原因)；opt本身、必須參數(代號、timeStart、timeEnd)或下載來源與決定資料口徑之選項無效時reject(先於任何連網，訊息不帶輸入值)。
      *
      * @async
@@ -253,12 +251,12 @@ let createDwdata = (market) => {
      * @param {String} [opt.endpoint='https://query1.finance.yahoo.com/v8/finance/chart/'] - 圖表介面之網址(含到chart/，供測試或鏡像)；給了而非http或https網址、含帳密、'?'、'#'、空白、控制字元或反斜線即拒；使用之值為解析後之來源加路徑(補結尾之'/')
      * @param {String} [opt.userAgent='Mozilla/5.0'] - 請求之User-Agent(1~256個可見之ASCII字元與空白，首尾非空白)；無效改用預設
      * @param {Integer} [opt.retryTimes=3] - 請求失敗後之重試次數(非負整數，上限4294967295)，0代表不重試
-     * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(非負整數，上限2147483647)，每次等待不超過timeRetryMax；429附Retry-After者改等其秒數(timeRetry為0時亦同)
-     * @param {Integer} [opt.timeRetryMax=60000] - 每次等待之上限毫秒數(非負整數，上限2147483647)，429之Retry-After超過此值時不再重試
+     * @param {Integer} [opt.timeRetry=1000] - 第i次重試前等待timeRetry*3^(i-1)毫秒(非負整數，上限2147483647)，每次等待不超過timeRetryMax；429或503附Retry-After者改等其秒數(timeRetry為0時亦同)
+     * @param {Integer} [opt.timeRetryMax=60000] - 每次等待之上限毫秒數(非負整數，上限2147483647)，429或503之Retry-After超過此值時不再重試(429者另停抓)；停抓之剩餘時間不超過此值時等待
      * @param {Integer} [opt.timeRequest=30000] - 單一請求之逾時毫秒數(1~300000，自送出至收完回應)
-     * @param {Integer} [opt.timeInterval=700] - 任兩次請求送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制
+     * @param {Integer} [opt.timeInterval=700] - 對同一主機任兩次請求送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制；前後兩次之值不同者取較大者
      * @param {Boolean} [opt.useShowLog=false] - 是否顯示重試、回應不合格式與結果之log(請求失敗與寫檔失敗之訊息恆印出)
-     * @param {Function} [opt.onTrace=null] - 請求過程之觀察回調 (e)=>{}，e為凍結之事件物件 { type, ... }，type為'gate'、'attempt'、'result'、'retry'、'done'，供測試與診斷，拋錯忽略
+     * @param {Function} [opt.onTrace=null] - 請求過程之觀察回調 (e)=>{}，e為凍結之事件物件 { type, ... }，type為'wait'(開始等待節制或停抓)、'gate'(等待結束)、'attempt'、'result'、'retry'、'halt'(開始停抓)、'done'，供測試與診斷，拋錯忽略
      * 執行參數(userAgent、useShowLog、onTrace與重試逾時之選項)：undefined與null視為未給(用預設)，給了而無效(非整數、Infinity、'0x10'、負數、超出範圍、讀取拋錯等)改用預設，不拋錯；整數類接受數字字串並轉為數值(如'3'即3)；opt.debug為true時另警告(不含輸入值)。
      * 另依市場有其他選項，見各市場套件之README。
      * @returns {Promise} 回傳Promise，resolve回傳日線陣列(或useEvents為true時之物件)，請求失敗時為undefined
@@ -281,9 +279,9 @@ let createDwdata = (market) => {
      * @param {String} symbol - 代號(格式依市場，見getCode)
      * @param {Object} [opt={}] - 可選設定參數，須為一般物件(undefined與null視為未給)
      * @param {String} [opt.dayStart='1900-01-01'] - 起日，格式為'YYYY-MM-DD'；給了而無效即拒；預設即來源可回應之最早日(下載全部歷史)
-     * @param {String} [opt.fdData='./data'] - 儲存之根資料夾路徑(非空字串、不含NUL、路徑本身與其任一段不為純空白；於Windows另不收任一段為不含副檔名之保留裝置名或尾端為點或半形空白者；判定同wsemi之chkPath之nonBlank與winName)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
+     * @param {String} [opt.fdData='./data'] - 儲存之根資料夾路徑(非空字串、不含NUL與不成對之代理碼元、路徑本身與其任一段不為純空白；於Windows另不收任一段為不含副檔名之保留裝置名或尾端為點或半形空白者；判定同wsemi之chkPath之nonBlank、winName與wellFormed)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
      * 其餘選項同downloadData(endpoint、useOpenBar、userAgent、retryTimes、timeRetry、timeRetryMax、timeRequest、timeInterval、useShowLog、onTrace；useEvents不影響存檔，檔案恆含事件)，另依市場有其他選項。
-     * @returns {Promise} 回傳Promise，resolve回傳物件 { status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }：status為'saved'(已寫檔)、'nodata'(無資料，未寫檔)或'failed'(請求或寫檔失敗，未寫檔或寫檔失敗)；kind見requestChart(另有'saveError')；halted為true時批次呼叫者應停止後續請求(429或403用盡重試)；fp為檔案之絕對路徑；n為日線列數，first與last為首末列之日期'YYYY-MM-DD'(無則為null)，nDividends與nSplits為事件筆數；參數無效時reject
+     * @returns {Promise} 回傳Promise，resolve回傳物件 { status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }：status為'saved'(已寫檔)、'nodata'(無資料，未寫檔)或'failed'(請求或寫檔失敗，未寫檔或寫檔失敗)；kind見requestChart(另有'saveError')；halted為true時批次呼叫者應停止後續請求(429或403用盡重試、429之Retry-After超過timeRetryMax，或於停抓期間而未送出；未送出者httpStatus為null、attempts為0)；fp為檔案之絕對路徑；n為日線列數，first與last為首末列之日期'YYYY-MM-DD'(無則為null)，nDividends與nSplits為事件筆數；參數無效時reject
      */
     let saveData = async (name, symbol, opt) => {
         let s = readSave(m, 'saveData', name, symbol, opt)
@@ -293,19 +291,20 @@ let createDwdata = (market) => {
     /**
      * 建立一個定時同步資料的任務，定期下載並整檔覆寫指定代號之日線(同saveData；原因見saveData：還原價會回溯改變，故不追加)。
      * 可啟動與停止，適合作為長時間後台資料同步機制。參數於建立時即檢測(同saveData，無效同步拋錯，未啟動計時器)並存為快照(含絕對路徑)，其後每輪以同一快照執行，建立後改動opt或工作目錄不影響。
-     * 某輪尚未結束時，到點之下一輪略過(不重入)。每輪之請求失敗只印出，不中斷任務，下一輪再試；某輪之結果為halted(429或403用盡重試)時，下一輪仍會再試(間隔至少為opt.timeSyncInterval)。於觀察回調內呼叫stop()即生效；於'syncDone'之回調內呼叫run()即立即執行新一輪。
+     * 某輪尚未結束時，到點之下一輪略過(不重入)。每輪之請求失敗只印出，不中斷任務，下一輪再試；某輪之結果為halted時，下一輪仍會再試(停抓期滿前不送出，見downloadData)。
+     * stop()於run()之後隨即呼叫，或於'syncRun'之回調內呼叫者，該輪不執行(不送請求)；某輪進行中呼叫者，該輪照常完成並存檔，但其後不再送出觀察事件。該輪結束前再呼叫run()者，於其結束後立即執行新一輪(不並行)。於'syncDone'之回調內呼叫run()即立即執行新一輪。
      *
      * @function syncData
      * @param {String} name - 資料名稱分類(資料夾名)，同saveData
      * @param {String} symbol - 代號(格式依市場，見getCode)
      * @param {Object} [opt={}] - 可選設定參數，同saveData，另有
      * @param {Integer} [opt.timeSyncInterval=21600000] - 同步間隔毫秒數(正整數，上限2147483647)，預設6小時，無效改用預設
-     * @param {Function} [opt.onTrace=null] - 觀察回調 (e)=>{}，e為凍結之事件物件，供測試以事件同步，拋錯忽略；type為'syncRun'(某輪開始，含n)、'syncDone'(某輪結束，含n、status、kind；某輪拋錯時status為'error'、kind為空字串)；另會收到各輪請求過程之事件('gate'、'attempt'、'result'、'retry'、'done'，見downloadData)
+     * @param {Function} [opt.onTrace=null] - 觀察回調 (e)=>{}，e為凍結之事件物件，供測試以事件同步，拋錯忽略；type為'syncRun'(某輪開始，含n)、'syncDone'(某輪結束，含n、status、kind；某輪拋錯時status為'error'、kind為空字串)、'syncSkip'(到點或呼叫run()時某輪尚未結束而略過，n為該輪之序號)；另會收到各輪請求過程之事件(見downloadData)；stop()之後不再送出
      * @returns {Object} 返回一個控制物件 { run, stop }：run啟動同步任務(立即執行一輪，其後每timeSyncInterval毫秒一輪；某輪尚未結束時只重新起算間隔而不另執行)，stop停止同步任務
      */
     let syncData = (name, symbol, opt) => {
         let s = readSave(m, 'syncData', name, symbol, opt)
-        return createSync(s)
+        return makeSync(s)
     }
 
     return {
