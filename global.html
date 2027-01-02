@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeSync">makeSync</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
     
 </nav>
 
@@ -266,7 +266,7 @@ pkg須為/^[a-z0-9][a-z0-9-]{0,48}$/；optKeys(可省略，即[])須為非空字
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line20">line 20</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line22">line 22</a>
     </li></ul></dd>
     
 
@@ -408,460 +408,6 @@ pkg須為/^[a-z0-9][a-z0-9-]{0,48}$/；optKeys(可省略，即[])須為非空字
 
     
 
-    <h4 class="name" id="checkName"><span class="type-signature"></span>checkName<span class="signature">(name)</span><span class="type-signature"></span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { nonBlank: true, segment: true })之訊息(分層，不帶輸入值)：非字串或空字串為'invalid name: must be a non-empty string'；含NUL為'invalid name: must not contain a NUL character'；純空白(含全形空白等)為'invalid name: must be a non-blank string'；非單一段(含路徑分隔字元、'.'與'..'、控制字元與&lt;&gt;:&quot;|?*、尾端點或空白、Windows保留裝置名)為'invalid name: must be a single file or folder name (...)'。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="checkPaths.mjs.html">checkPaths.mjs</a>, <a href="checkPaths.mjs.html#line11">line 11</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>name</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">*</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>資料夾名</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        
-            
-
-    
-
-    <h4 class="name" id="checkTimes"><span class="type-signature"></span>checkTimes<span class="signature">(timeStart, timeEnd)</span><span class="type-signature"></span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>檢測必須參數timeStart與timeEnd(內部使用)，無效即拋(固定訊息，不帶輸入值)。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line63">line 63</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>timeStart</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">*</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>起日</p></td>
-        </tr>
-
-    
-
-        <tr>
-            
-                <td class="name"><code>timeEnd</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">*</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>迄日</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        
-            
-
-    
-
-    <h4 class="name" id="classifyResult"><span class="type-signature"></span>classifyResult<span class="signature">(rr)</span><span class="type-signature"> &rarr; {Object}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>將一次請求之結果分類。
-kind：'ok'(HTTP 2xx且回應含chart.result[0]與其meta)、'invalidResponse'(HTTP 2xx而回應不合格式，例如代理或防火牆之HTML頁面；或轉址至與endpoint不同源之網址，不論狀態；重試)、'notFound'(404，或HTTP 2xx而chart.error之code為'Not Found'；無此代號，不重試)、'noData'(400而說明為'Data doesn't exist'；請求之期間無資料，例如全在未來，不重試)、'badRequest'(其餘400，不重試)、'rateLimited'(429，重試)、'blocked'(403，重試)、'httpError'(其餘之HTTP狀態；5xx重試，其餘不重試)、'timeout'(逾時，重試)、'network'(連線錯誤等無回應，重試)。
-標頭已到而本體失敗者：429與403依狀態分類(保住Retry-After之等待與halted)，其餘依本體之錯誤歸'timeout'或'network'。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line293">line 293</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>rr</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">Object</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>requestOnce之回傳 { response, err, aborted, bodyFailed, crossOrigin }</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳物件 { kind, httpStatus, code, retryAfter, retry }，code為來源錯誤回應之code字串或錯誤碼(無則null)，retryAfter為Retry-After之毫秒數(無則null)，retry為是否重試</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">Object</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
     <h4 class="name" id="createDwdata"><span class="type-signature"></span>createDwdata<span class="signature">(market)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -880,7 +426,7 @@ opt(V4丙)：undefined與null視為未給；opt以wsemi之getOptReader讀取(只
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line195">line 195</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line192">line 192</a>
     </li></ul></dd>
     
 
@@ -1041,165 +587,6 @@ console.log(getCode('aapl'))
 
     
 
-    <h4 class="name" id="createSync"><span class="type-signature"></span>createSync<span class="signature">(s)</span><span class="type-signature"> &rarr; {Object}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(內部使用，供syncData)。設定已於建立時檢測並存為快照(含絕對路徑fp與timeSyncInterval)，每輪以同一快照呼叫。
-run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即生效，不再裝上計時器)；某輪尚未結束時到點之下一輪略過(不重入)；'syncDone'送出時該輪已結束，故於其回調內呼叫run()即立即執行新一輪；某輪失敗只印出，下一輪再試。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="syncData.mjs.html">syncData.mjs</a>, <a href="syncData.mjs.html#line26">line 26</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>s</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">Object</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>設定，同saveWithSettings，另有timeSyncInterval</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳物件 { run, stop }</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">Object</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
     <h4 class="name" id="dayOfZone"><span class="type-signature"></span>dayOfZone<span class="signature">(tzName, off)</span><span class="type-signature"> &rarr; {function}</span></h4>
 
     
@@ -1217,7 +604,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="parseChart.mjs.html">parseChart.mjs</a>, <a href="parseChart.mjs.html#line38">line 38</a>
+        <a href="parseChart.mjs.html">parseChart.mjs</a>, <a href="parseChart.mjs.html#line27">line 27</a>
     </li></ul></dd>
     
 
@@ -1397,14 +784,15 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
 資料來源為公開之圖表介面(非官方介面，無服務保證，格式與可用性可能不預告改變)，只送出代號與期間，不需金鑰；以Node內建之fetch請求。
 各列之日期為交易所當地之交易日(依來源所附之時區名逐筆換算，含日光節約)。價格之意義：Open、High、Low、Close為已依分割調整(未依除權息調整)之價格，AdjClose為再依除權息調整之收盤，OpenAdj、HighAdj、LowAdj、CloseAdj為各價乘以(AdjClose/Close)之還原價(CloseAdj恆等於AdjClose)。還原價會隨日後之除權息回溯改變，詳見README。
 清理規則：開高低收或還原收盤有缺或非正之日剔除；同一交易日有多筆時留最後一筆；日期嚴格遞增；尚未收盤之當日列預設剔除(opt.useOpenBar為true時保留)。
-請求失敗時重試(預設3次，間隔1、3、9秒)：連線錯誤、逾時、HTTP 5xx、429(有Retry-After且不超過opt.timeRetryMax時依之)、403、HTTP 2xx而回應不合格式、轉址至與endpoint不同源之網址；400與其餘4xx不重試。任兩次請求之送出於同一行程之同一執行緒內至少相隔opt.timeInterval毫秒(預設700；worker_threads之各執行緒各自節制)。
+請求失敗時重試(預設3次，間隔1、3、9秒)：連線錯誤、逾時、HTTP 5xx、429(429與503有Retry-After且不超過opt.timeRetryMax時依之)、403、HTTP 2xx而回應不合格式、不跟隨之轉址(至不同源之網址，或同源而超過5次)；400與其餘4xx、本體超過64 MiB者不重試。對同一主機任兩次請求之送出於同一行程之同一執行緒內至少相隔opt.timeInterval毫秒(預設700；worker_threads之各執行緒各自節制)。
+停抓：429或403用盡重試，或429之Retry-After超過opt.timeRetryMax時，於Retry-After所示之時間(無則10分鐘，至多24小時)內停抓同一主機，同一行程內其後之各呼叫(不限代號)皆受限：剩餘時間不超過其opt.timeRetryMax者等待後送出，超過者不送出而以請求失敗回報(kind為'rateLimited')。
 回傳：成功時為日線陣列(期間內無交易日、代號無資料、期間在未來等無資料者為空陣列[])；請求失敗(重試後仍失敗、回應不合格式、參數被來源拒絕)時為undefined(並以console.log印出原因)；opt本身、必須參數(代號、timeStart、timeEnd)或下載來源與決定資料口徑之選項無效時reject(先於任何連網，訊息不帶輸入值)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line237">line 237</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line234">line 234</a>
     </li></ul></dd>
     
 
@@ -1884,7 +1272,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>第i次重試前等待timeRetry*3^(i-1)毫秒(非負整數，上限2147483647)，每次等待不超過timeRetryMax；429附Retry-After者改等其秒數(timeRetry為0時亦同)</p></td>
+            <td class="description last"><p>第i次重試前等待timeRetry*3^(i-1)毫秒(非負整數，上限2147483647)，每次等待不超過timeRetryMax；429或503附Retry-After者改等其秒數(timeRetry為0時亦同)</p></td>
         </tr>
 
     
@@ -1924,7 +1312,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>每次等待之上限毫秒數(非負整數，上限2147483647)，429之Retry-After超過此值時不再重試</p></td>
+            <td class="description last"><p>每次等待之上限毫秒數(非負整數，上限2147483647)，429或503之Retry-After超過此值時不再重試(429者另停抓)；停抓之剩餘時間不超過此值時等待</p></td>
         </tr>
 
     
@@ -2004,7 +1392,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>任兩次請求送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制</p></td>
+            <td class="description last"><p>對同一主機任兩次請求送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制；前後兩次之值不同者取較大者</p></td>
         </tr>
 
     
@@ -2084,7 +1472,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>請求過程之觀察回調 (e)=&gt;{}，e為凍結之事件物件 { type, ... }，type為'gate'、'attempt'、'result'、'retry'、'done'，供測試與診斷，拋錯忽略
+            <td class="description last"><p>請求過程之觀察回調 (e)=&gt;{}，e為凍結之事件物件 { type, ... }，type為'wait'(開始等待節制或停抓)、'gate'(等待結束)、'attempt'、'result'、'retry'、'halt'(開始停抓)、'done'，供測試與診斷，拋錯忽略
 執行參數(userAgent、useShowLog、onTrace與重試逾時之選項)：undefined與null視為未給(用預設)，給了而無效(非整數、Infinity、'0x10'、負數、超出範圍、讀取拋錯等)改用預設，不拋錯；整數類接受數字字串並轉為數值(如'3'即3)；opt.debug為true時另警告(不含輸入值)。
 另依市場有其他選項，見各市場套件之README。</p></td>
         </tr>
@@ -2162,7 +1550,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line124">line 124</a>
+        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line57">line 57</a>
     </li></ul></dd>
     
 
@@ -2320,7 +1708,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="checkPaths.mjs.html">checkPaths.mjs</a>, <a href="checkPaths.mjs.html#line37">line 37</a>
+        <a href="checkPaths.mjs.html">checkPaths.mjs</a>, <a href="checkPaths.mjs.html#line4">line 4</a>
     </li></ul></dd>
     
 
@@ -2478,7 +1866,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line225">line 225</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line222">line 222</a>
     </li></ul></dd>
     
 
@@ -2692,7 +2080,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line52">line 52</a>
+        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line67">line 67</a>
     </li></ul></dd>
     
 
@@ -2904,7 +2292,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>第i次重試前等待timeRetry*3^(i-1)毫秒(預設1、3、9秒；非負整數，上限2147483647)，每次等待不超過timeRetryMax；429附Retry-After者改等其秒數(timeRetry為0時亦同)</p></td>
+            <td class="description last"><p>第i次重試前等待timeRetry*3^(i-1)毫秒(預設1、3、9秒；非負整數，上限2147483647)，每次等待不超過timeRetryMax；429或503附Retry-After者改等其秒數(timeRetry為0時亦同)</p></td>
         </tr>
 
     
@@ -2944,7 +2332,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>每次等待之上限毫秒數(非負整數，上限2147483647)；429而Retry-After超過此值時不再重試並標記halted</p></td>
+            <td class="description last"><p>每次等待之上限毫秒數(非負整數，上限2147483647)；429或503之Retry-After超過此值時不再重試，429者另標記halted</p></td>
         </tr>
 
     
@@ -3024,7 +2412,7 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
                 </td>
             
 
-            <td class="description last"><p>同一行程之同一執行緒內任兩次請求(含重試)送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制</p></td>
+            <td class="description last"><p>同一行程之同一執行緒內對同一主機任兩次請求(含重試)送出之最短間隔毫秒數(非負整數，上限2147483647)，0代表不節制</p></td>
         </tr>
 
     
@@ -3058,6 +2446,165 @@ run()先裝好計時器，再立即執行一輪(故於回調內呼叫stop()即�
         
 <div class="param-desc">
     <p>回傳物件 { retryTimes, timeRetry, timeRetryMax, timeRequest, timeInterval }</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="makeSync"><span class="type-signature"></span>makeSync<span class="signature">(s)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(內部使用，供syncData)：計時、不重入、停止與重新開始由w-dwdata-source之createSync處理，各輪以同一快照(設定已於建立時檢測，含絕對路徑fp)執行saveWithSettings。
+某輪拋錯者於此印出(底層之訊息不帶代號)，以status為'error'、kind為空字串回報，下一輪再試。各輪之觀察事件經signal.onTrace送出(stop之後不再送出)；stop不中斷進行中之輪，該輪照常完成並存檔。</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="syncData.mjs.html">syncData.mjs</a>, <a href="syncData.mjs.html#line27">line 27</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>s</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>設定，同saveWithSettings，另有timeSyncInterval</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳物件 { run, stop }</p>
 </div>
 
 
@@ -3283,7 +2830,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line76">line 76</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line78">line 78</a>
     </li></ul></dd>
     
 
@@ -3657,7 +3204,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="parseChart.mjs.html">parseChart.mjs</a>, <a href="parseChart.mjs.html#line60">line 60</a>
+        <a href="parseChart.mjs.html">parseChart.mjs</a>, <a href="parseChart.mjs.html#line49">line 49</a>
     </li></ul></dd>
     
 
@@ -4035,167 +3582,6 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 
     
 
-    <h4 class="name" id="parseRetryAfter"><span class="type-signature"></span>parseRetryAfter<span class="signature">(response)</span><span class="type-signature"> &rarr; {Number|null}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>Retry-After標頭轉為毫秒(內部使用)：各項為非負整數秒或IMF-fixdate格式之HTTP日期(月名區分大小寫；不存在之日期、時分超出範圍、秒超過60者為無效之項；年份0000~9999照其值)；多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項時為null。過去之日期為0。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line216">line 216</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>response</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">Object</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>回應 { headers }</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳毫秒數或null</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">Number</span>
-|
-
-<span class="param-type">null</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
     <h4 class="name" id="readCode"><span class="type-signature"></span>readCode<span class="signature">(m, symbol, opt)</span><span class="type-signature"> &rarr; {String}</span></h4>
 
     
@@ -4212,7 +3598,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line132">line 132</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line129">line 129</a>
     </li></ul></dd>
     
 
@@ -4418,7 +3804,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line147">line 147</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line144">line 144</a>
     </li></ul></dd>
     
 
@@ -4672,7 +4058,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line99">line 99</a>
+        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line41">line 41</a>
     </li></ul></dd>
     
 
@@ -4830,7 +4216,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line83">line 83</a>
+        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line25">line 25</a>
     </li></ul></dd>
     
 
@@ -4972,164 +4358,6 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 
     
 
-    <h4 class="name" id="readFdData"><span class="type-signature"></span>readFdData<span class="signature">(rd)</span><span class="type-signature"> &rarr; {String}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取opt.fdData(決定寫入目標之嚴格鍵；內部使用)：以wsemi之rd.strictPath讀取(判定同chkPath之{ nonBlank: true, winName: true })；undefined與null視為未給(用'./data')；給了而無效或讀取拋錯即拋，不改用預設(改用預設會使資料寫到使用端未預期之處)。訊息為wsemi之分層訊息(不帶輸入值)：非字串、空字串或讀取拋錯為'invalid opt.fdData: must be a non-empty string'；含NUL為'invalid opt.fdData: must not contain a NUL character'；純空白(含全形空白等)為'invalid opt.fdData: must be a non-blank string'；路徑之任一段為純空白為'invalid opt.fdData: must not contain a blank path segment'；於Windows，路徑之任一段為不含副檔名之保留裝置名(如'con')或尾端為點或半形空白為'invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space'(寫檔必失敗，故於下載前即拒)；opt非一般物件或不可讀為'invalid opt: must be a readable object'。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="checkPaths.mjs.html">checkPaths.mjs</a>, <a href="checkPaths.mjs.html#line25">line 25</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>rd</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>wsemi之getOptReader之回傳</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳根資料夾路徑</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">String</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
     <h4 class="name" id="readFetchOpts"><span class="type-signature"></span>readFetchOpts<span class="signature">(rd)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -5146,7 +4374,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line36">line 36</a>
+        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line51">line 51</a>
     </li></ul></dd>
     
 
@@ -5304,7 +4532,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line168">line 168</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line165">line 165</a>
     </li></ul></dd>
     
 
@@ -5558,7 +4786,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="saveData.mjs.html">saveData.mjs</a>, <a href="saveData.mjs.html#line18">line 18</a>
+        <a href="saveData.mjs.html">saveData.mjs</a>, <a href="saveData.mjs.html#line19">line 19</a>
     </li></ul></dd>
     
 
@@ -5716,7 +4944,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="syncData.mjs.html">syncData.mjs</a>, <a href="syncData.mjs.html#line14">line 14</a>
+        <a href="syncData.mjs.html">syncData.mjs</a>, <a href="syncData.mjs.html#line15">line 15</a>
     </li></ul></dd>
     
 
@@ -5869,13 +5097,15 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>以重試取得一次圖表回應(內部使用)。
-每次送出前經節制(同一行程之同一執行緒內任兩次請求之送出至少相隔fo.timeInterval毫秒；同一次嘗試內之轉址不再經節制)。第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429附Retry-After者改等其值，超過timeRetryMax則不再重試。429或403用盡重試、或429之Retry-After超過上限時回傳halted為true，令呼叫端停止送出後續請求(續送會延長封鎖)。</p></li></ul></dd>
+送出前經節制(同一行程之同一執行緒內對同一主機任兩次送出至少相隔fo.timeInterval毫秒)；第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)，429或503附Retry-After者改等其值，超過timeRetryMax則不再重試。同源之轉址至多跟隨5次，不向他源送出。
+429或403用盡重試、或429之Retry-After超過上限時halted為true，並於Retry-After所示之時間(無則10分鐘，至多24小時)內停抓該主機：其間之呼叫(含他次呼叫)剩餘時間不超過timeRetryMax者等待，超過者不送出而回傳kind為'rateLimited'、halted為true、attempts不計未送出者(續送會延長封鎖)。
+kind：'ok'(HTTP 2xx且回應含chart.result[0]與其meta)、'invalidResponse'(HTTP 2xx而回應不合格式，或不跟隨之轉址；重試)、'notFound'(404，或HTTP 2xx而chart.error之code為'Not Found'；無此代號，不重試)、'noData'(400而說明為'Data doesn't exist'；請求之期間無資料，例如全在未來，不重試)、'badRequest'(其餘400，不重試)、'rateLimited'(429，重試；或停抓期間而未送出)、'blocked'(403，重試)、'httpError'(其餘之HTTP狀態；5xx重試，其餘不重試)、'timeout'(逾時，重試)、'network'(連線錯誤等無回應，或本體中斷，重試；429與403之本體中斷者仍依狀態)、'tooLarge'(本體超過64 MiB，不重試)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line360">line 360</a>
+        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line144">line 144</a>
     </li></ul></dd>
     
 
@@ -6056,125 +5286,9 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
                 </td>
             
 
-            <td class="description last"><p>{ userAgent, onAttempt(response, c), log(msg), onTrace(e) }；onTrace之事件(同步呼叫，凍結物件，拋錯忽略)：'gate'(含ms，節制等待)、'attempt'(含n)、'result'(含n、kind、httpStatus)、'retry'(含n、ms、kind，即將等待ms毫秒後重試)、'done'(含kind、attempts)</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>resolve回傳 { kind, httpStatus, code, attempts, halted, haltKind, response, data }，kind見classifyResult，data於kind為'ok'時為chart.result[0]，否則為null</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">Promise</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
-    <h4 class="name" id="requestOnce"><span class="type-signature type-signature-async">(async) </span>requestOnce<span class="signature">(url, userAgent, timeRequest)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>送出一次GET(內部使用；Node內建fetch)：自送出至收完回應(含本體)超過timeRequest即中止；任何HTTP狀態皆回傳回應而不拋。
-回應為 { status, headers(小寫鍵之一般物件), data }(data為JSON.parse之結果，失敗為原文)；標頭已到而本體失敗(逾時、切斷、解壓失敗)者bodyFailed為true、data為null；轉址後之最終網址與url不同源者crossOrigin為true(不讀其本體)。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="requestChart.mjs.html">requestChart.mjs</a>, <a href="requestChart.mjs.html#line136">line 136</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
+            <td class="description last"><p>設定</p>
+                <h6>Properties</h6>
+                
 
 <table class="params">
     <thead>
@@ -6186,7 +5300,11 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
         <th>Type</th>
 
         
+        <th>Attributes</th>
+        
 
+        
+        <th>Default</th>
         
 
         <th class="last">Description</th>
@@ -6194,30 +5312,6 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     </thead>
 
     <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>url</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">String</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>完整之請求網址</p></td>
-        </tr>
-
     
 
         <tr>
@@ -6236,23 +5330,39 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
             </td>
 
             
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
 
+                
+
+                
+                </td>
             
 
-            <td class="description last"><p>User-Agent</p></td>
+            
+                <td class="default">
+                
+                    <code>'Mozilla/5.0'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>請求之User-Agent(須合isUserAgent)</p></td>
         </tr>
 
     
 
         <tr>
             
-                <td class="name"><code>timeRequest</code></td>
+                <td class="name"><code>onTrace</code></td>
             
 
             <td class="type">
             
                 
-<span class="param-type">Integer</span>
+<span class="param-type">function</span>
 
 
 
@@ -6260,10 +5370,113 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
             </td>
 
             
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
 
+                
+
+                
+                </td>
             
 
-            <td class="description last"><p>逾時毫秒數</p></td>
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>觀察回調(同步呼叫，凍結物件，拋錯忽略)，事件：'wait'(含ms、reason，節制開始等待前)、'gate'(含ms，節制等待之總毫秒數)、'attempt'(含n)、'result'(含n、kind、httpStatus)、'retry'(含n、ms、kind，即將等待ms毫秒後重試)、'halt'(含kind、scope，開始停抓)、'done'(含kind、attempts)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>onInvalid</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>每次得到不合格式之回應(kind為'invalidResponse')時呼叫，() =&gt; {}</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>log</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>重試訊息之輸出，(msg) =&gt; {}</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
         </tr>
 
     
@@ -6289,7 +5502,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 
         
 <div class="param-desc">
-    <p>resolve回傳 { response, err, aborted, bodyFailed, crossOrigin }</p>
+    <p>resolve回傳 { kind, httpStatus, code, attempts, halted, data }，code為來源錯誤回應之code字串或錯誤碼(無則null)，data於kind為'ok'時為chart.result[0]，否則為null</p>
 </div>
 
 
@@ -6335,7 +5548,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line272">line 272</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line270">line 270</a>
     </li></ul></dd>
     
 
@@ -6619,7 +5832,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
                 </td>
             
 
-            <td class="description last"><p>儲存之根資料夾路徑(非空字串、不含NUL、路徑本身與其任一段不為純空白；於Windows另不收任一段為不含副檔名之保留裝置名或尾端為點或半形空白者；判定同wsemi之chkPath之nonBlank與winName)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
+            <td class="description last"><p>儲存之根資料夾路徑(非空字串、不含NUL與不成對之代理碼元、路徑本身與其任一段不為純空白；於Windows另不收任一段為不含副檔名之保留裝置名或尾端為點或半形空白者；判定同wsemi之chkPath之nonBlank、winName與wellFormed)；給了而無效即拒(不改用預設)；於呼叫時即轉為絕對路徑
 其餘選項同downloadData(endpoint、useOpenBar、userAgent、retryTimes、timeRetry、timeRetryMax、timeRequest、timeInterval、useShowLog、onTrace；useEvents不影響存檔，檔案恆含事件)，另依市場有其他選項。</p></td>
         </tr>
 
@@ -6653,7 +5866,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 
         
 <div class="param-desc">
-    <p>回傳Promise，resolve回傳物件 { status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }：status為'saved'(已寫檔)、'nodata'(無資料，未寫檔)或'failed'(請求或寫檔失敗，未寫檔或寫檔失敗)；kind見requestChart(另有'saveError')；halted為true時批次呼叫者應停止後續請求(429或403用盡重試)；fp為檔案之絕對路徑；n為日線列數，first與last為首末列之日期'YYYY-MM-DD'(無則為null)，nDividends與nSplits為事件筆數；參數無效時reject</p>
+    <p>回傳Promise，resolve回傳物件 { status, kind, httpStatus, attempts, halted, code, fp, n, first, last, nDividends, nSplits }：status為'saved'(已寫檔)、'nodata'(無資料，未寫檔)或'failed'(請求或寫檔失敗，未寫檔或寫檔失敗)；kind見requestChart(另有'saveError')；halted為true時批次呼叫者應停止後續請求(429或403用盡重試、429之Retry-After超過timeRetryMax，或於停抓期間而未送出；未送出者httpStatus為null、attempts為0)；fp為檔案之絕對路徑；n為日線列數，first與last為首末列之日期'YYYY-MM-DD'(無則為null)，nDividends與nSplits為事件筆數；參數無效時reject</p>
 </div>
 
 
@@ -6696,7 +5909,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="saveData.mjs.html">saveData.mjs</a>, <a href="saveData.mjs.html#line42">line 42</a>
+        <a href="saveData.mjs.html">saveData.mjs</a>, <a href="saveData.mjs.html#line43">line 43</a>
     </li></ul></dd>
     
 
@@ -6850,13 +6063,14 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立一個定時同步資料的任務，定期下載並整檔覆寫指定代號之日線(同saveData；原因見saveData：還原價會回溯改變，故不追加)。
 可啟動與停止，適合作為長時間後台資料同步機制。參數於建立時即檢測(同saveData，無效同步拋錯，未啟動計時器)並存為快照(含絕對路徑)，其後每輪以同一快照執行，建立後改動opt或工作目錄不影響。
-某輪尚未結束時，到點之下一輪略過(不重入)。每輪之請求失敗只印出，不中斷任務，下一輪再試；某輪之結果為halted(429或403用盡重試)時，下一輪仍會再試(間隔至少為opt.timeSyncInterval)。於觀察回調內呼叫stop()即生效；於'syncDone'之回調內呼叫run()即立即執行新一輪。</p></li></ul></dd>
+某輪尚未結束時，到點之下一輪略過(不重入)。每輪之請求失敗只印出，不中斷任務，下一輪再試；某輪之結果為halted時，下一輪仍會再試(停抓期滿前不送出，見downloadData)。
+stop()於run()之後隨即呼叫，或於'syncRun'之回調內呼叫者，該輪不執行(不送請求)；某輪進行中呼叫者，該輪照常完成並存檔，但其後不再送出觀察事件。該輪結束前再呼叫run()者，於其結束後立即執行新一輪(不並行)。於'syncDone'之回調內呼叫run()即立即執行新一輪。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line293">line 293</a>
+        <a href="createDwdata.mjs.html">createDwdata.mjs</a>, <a href="createDwdata.mjs.html#line291">line 291</a>
     </li></ul></dd>
     
 
@@ -7140,7 +6354,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
                 </td>
             
 
-            <td class="description last"><p>觀察回調 (e)=&gt;{}，e為凍結之事件物件，供測試以事件同步，拋錯忽略；type為'syncRun'(某輪開始，含n)、'syncDone'(某輪結束，含n、status、kind；某輪拋錯時status為'error'、kind為空字串)；另會收到各輪請求過程之事件('gate'、'attempt'、'result'、'retry'、'done'，見downloadData)</p></td>
+            <td class="description last"><p>觀察回調 (e)=&gt;{}，e為凍結之事件物件，供測試以事件同步，拋錯忽略；type為'syncRun'(某輪開始，含n)、'syncDone'(某輪結束，含n、status、kind；某輪拋錯時status為'error'、kind為空字串)、'syncSkip'(到點或呼叫run()時某輪尚未結束而略過，n為該輪之序號)；另會收到各輪請求過程之事件(見downloadData)；stop()之後不再送出</p></td>
         </tr>
 
     
@@ -7185,167 +6399,6 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
     <dd>
         
 <span class="param-type">Object</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
-    <h4 class="name" id="toEndpoint"><span class="type-signature"></span>toEndpoint<span class="signature">(v)</span><span class="type-signature"> &rarr; {String|null}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>將endpoint轉為使用之值(內部使用)：原字串須為非空字串、不含空白、控制字元、反斜線、'?'、'#'，可解析為http或https之網址且不含帳密；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="downloadData.mjs.html">downloadData.mjs</a>, <a href="downloadData.mjs.html#line34">line 34</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>v</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">*</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>endpoint</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳使用之網址或null</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">String</span>
-|
-
-<span class="param-type">null</span>
 
 
 
@@ -7722,7 +6775,7 @@ view.rd為wsemi之getOptReader之讀取函數加鍵白名單：view.rd(key, def,
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 10:28:00 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Jan 02 2027 14:26:53 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

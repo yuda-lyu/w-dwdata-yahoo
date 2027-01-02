@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyResult">classifyResult</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFdData">readFdData</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataYahoo">WDwdataYahoo</a></li><li><a href="global.html#checkMarket">checkMarket</a></li><li><a href="global.html#createDwdata">createDwdata</a></li><li><a href="global.html#dayOfZone">dayOfZone</a></li><li><a href="global.html#downloadData">downloadData</a></li><li><a href="global.html#downloadDataDetail">downloadDataDetail</a></li><li><a href="global.html#fileNameOf">fileNameOf</a></li><li><a href="global.html#getCode">getCode</a></li><li><a href="global.html#getFetchOpts">getFetchOpts</a></li><li><a href="global.html#makeSync">makeSync</a></li><li><a href="global.html#makeView">makeView</a></li><li><a href="global.html#normalizeCode">normalizeCode</a></li><li><a href="global.html#normalizeYahooSymbol">normalizeYahooSymbol</a></li><li><a href="global.html#parseChart">parseChart</a></li><li><a href="global.html#readCode">readCode</a></li><li><a href="global.html#readDownload">readDownload</a></li><li><a href="global.html#readDownloadRun">readDownloadRun</a></li><li><a href="global.html#readDownloadStrict">readDownloadStrict</a></li><li><a href="global.html#readFetchOpts">readFetchOpts</a></li><li><a href="global.html#readSave">readSave</a></li><li><a href="global.html#readSaveStrict">readSaveStrict</a></li><li><a href="global.html#readSyncInterval">readSyncInterval</a></li><li><a href="global.html#requestChart">requestChart</a></li><li><a href="global.html#saveData">saveData</a></li><li><a href="global.html#saveWithSettings">saveWithSettings</a></li><li><a href="global.html#syncData">syncData</a></li><li><a href="global.html#toLocalDay">toLocalDay</a></li><li><a href="global.html#toYahooSymbol">toYahooSymbol</a></li></ul>
     
 </nav>
 
@@ -46,12 +46,13 @@
     <section>
         <article>
             <pre class="prettyprint source linenums"><code>import addDay from 'wsemi/src/addDay.mjs'
+import date2dayTZ from 'wsemi/src/date2dayTZ.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import isday from 'wsemi/src/isday.mjs'
-import timers from './timers.mjs'
-import { readFdData } from './checkPaths.mjs'
-import { DOWNLOAD_KEYS, showCode, downloadDataDetail } from './downloadData.mjs'
+import { showCode, readFdWrite } from 'w-dwdata-source/src/WDwdataSource.mjs'
+import runtime from './runtime.mjs'
+import { DOWNLOAD_KEYS, downloadDataDetail } from './downloadData.mjs'
 
 
 //預設之起日(來源可回應之最早日), 預設即下載全部歷史
@@ -71,7 +72,7 @@ let SAVE_KEYS = [...DOWNLOAD_KEYS, 'dayStart', 'fdData']
  */
 let readSaveStrict = (rd) => {
     let dayStart = rd.strict('dayStart', DAY_START, isday, 'a date string YYYY-MM-DD')
-    let fdData = readFdData(rd)
+    let fdData = readFdWrite(rd)
     return { dayStart, fdData }
 }
 
@@ -117,8 +118,8 @@ let saveWithSettings = async (s) => {
     }
 
     //timeEnd, UTC之明日(涵蓋當地時區領先UTC之今日; 其後無資料, 多要無妨)
-    let tReq = timers.now()
-    let timeEnd = addDay(new Date(tReq).toISOString().slice(0, 10), 1)
+    let tReq = runtime.timers.now()
+    let timeEnd = addDay(date2dayTZ(tReq, 'UTC'), 1)
     if (dayStart > timeEnd) { //addDay回''(UTC之今日為9999-12-31, 或時鐘超出0000~9999年)時亦取起日: ''小於任何日字串
         timeEnd = dayStart
     }
@@ -194,7 +195,7 @@ export default saveWithSettings
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 10:28:00 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Jan 02 2027 14:26:53 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
